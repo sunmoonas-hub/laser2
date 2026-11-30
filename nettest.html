@@ -52,7 +52,8 @@
     ['rest','③ 데이터베이스 주소(일반 요청)',DB_HOST],
     ['ws','④-1 실시간 통신: 웹소켓',DB_HOST+' (wss)'],
     ['sdkrt','④-2 실시간 연결: 앱 기본 방식','지금 앱이 쓰는 방식'],
-    ['lp','④-3 실시간 연결: 롱 폴링','웹소켓 대신 일반 요청을 반복하는 방식'],
+    ['rw','④-3 웹소켓 없이: 일반 요청으로 쓰기·읽기','REST 방식(https 요청 한 번씩)'],
+    ['sse','④-4 웹소켓 없이: 실시간 받기(스트리밍)','서버가 바뀐 값을 계속 보내 주는 방식(EventSource)'],
     ['gas','(참고) 수업용 기록 서버','script.google.com (Apps Script)']
   ];
   const R={};
@@ -81,13 +82,45 @@
       try{ws=new WebSocket(`wss://${DB_HOST}/.ws?v=5&ns=${NS}`)}catch(e){fin(false,'열 수 없음: '+e.message);return}
       ws.onmessage=()=>fin(true,'서버 응답 받음');ws.onerror=()=>fin(false,'연결이 막힘(웹소켓 차단으로 보임)');ws.onclose=e=>fin(false,`연결이 끊김(코드 ${e.code})`);
       setTimeout(()=>fin(false,'12초 동안 응답 없음(웹소켓 차단으로 보임)'),12000)})}
-  // .info/connected가 true가 되면 실시간 연결 성공. 이어서 쓰기·읽기 한 번으로 왕복 시간을 잰다.
-  async function testRt(k,app,ms){run(k);const t=performance.now();
-    try{const db=app.database();
+  // .info/connected가 true가 되면 '연결됨'. 하지만 1차 학교 망 점검에서 연결됨까지 되고 쓰기 응답이 안 왔다
+  // → 연결이 끊겼다 붙었다 하는지(연결 기록), 읽기는 되는지, 쓰기가 늦게라도 되는지를 따로 본다.
+  async function rtProbe(app,ms){
+    const db=app.database(),log=[],t=performance.now(),el=()=>((performance.now()-t)/1000).toFixed(1)+'초';
+    db.ref('.info/connected').on('value',s=>log.push((s.val()?'연결':'끊김')+' '+el()));
+    const out={ok:false,log};
+    try{
       await withTimeout(new Promise(res=>{const r=db.ref('.info/connected');const h=s=>{if(s.val()===true){r.off('value',h);res()}};r.on('value',h)}),ms,'연결되지 않음');
-      const t1=performance.now(),ref=db.ref(ROOT+'/nettest/'+k);await withTimeout(ref.set(firebase.database.ServerValue.TIMESTAMP),8000,'쓰기 응답 없음');await withTimeout(ref.get(),8000,'읽기 응답 없음');
-      set(k,true,`연결됨 · 쓰기+읽기 ${Math.round(performance.now()-t1)}ms`,Math.round(performance.now()-t));return true}
-    catch(e){set(k,false,e.message,Math.round(performance.now()-t));return false}}
+      const t1=performance.now();await withTimeout(db.ref(ROOT+'/state/phase').get(),15000,'연결은 됐지만 읽기 응답 없음');out.read=Math.round(performance.now()-t1);
+      const t2=performance.now(),w=db.ref(ROOT+'/nettest/w').set(firebase.database.ServerValue.TIMESTAMP);
+      w.then(()=>{out.lateWrite=((performance.now()-t2)/1000).toFixed(1)},()=>{});
+      await withTimeout(w,15000,'연결·읽기는 됐지만 쓰기 응답 없음');out.write=Math.round(performance.now()-t2);out.ok=true;
+    }catch(e){out.err=e.message}
+    out.ms=Math.round(performance.now()-t);return out;
+  }
+  function rtMsg(o){const flips=o.log.filter(x=>x.startsWith('끊김')).length-(o.log[0]&&o.log[0].startsWith('끊김')?1:0);
+    return (o.ok?`연결됨 · 읽기 ${o.read}ms · 쓰기 ${o.write}ms`:(o.err||'실패')+(o.read!=null?` (읽기는 ${o.read}ms에 됨)`:''))+(flips>0?` · 연결이 ${flips}번 끊김`:'')+`<br>연결 기록: ${o.log.join(' → ')||'-'}`}
+  async function testRt(k,app,ms){run(k);const o=await rtProbe(app,ms);R[k+'Obj']=o;set(k,o.ok,rtMsg(o),o.ms);return o.ok}
+  // 웹소켓 없이 일반 요청(REST)만으로 쓰고 읽어 본다. 1차 학교 망 점검에서 ③ 일반 요청은 됐지만 웹소켓 연결로는 쓰기 응답이 오지 않았다.
+  // 이게 되면 앱을 '웹소켓 대신 일반 요청 + 스트리밍' 방식으로 바꿀 길이 있다. (롱 폴링은 요즘 크롬이 Firebase 내부 주소의 스크립트를 막아 정상 망에서도 안 돼 뺐다)
+  async function testRw(app){run('rw');const t=performance.now();
+    try{const tok=await withTimeout(app.auth().currentUser.getIdToken(),10000,'로그인 토큰 없음'),u=`${FB.databaseURL}/${ROOT}/nettest/rest.json?auth=${tok}`;
+      const t1=performance.now(),w=await withTimeout(fetch(u,{method:'PUT',body:JSON.stringify({'.sv':'timestamp'})}),15000,'쓰기 응답 없음');if(!w.ok)throw new Error('쓰기 거절(HTTP '+w.status+')');const wv=await w.json();
+      const tw=Math.round(performance.now()-t1),t2=performance.now(),g=await withTimeout(fetch(u,{cache:'no-store'}),15000,'읽기 응답 없음');const gv=await g.json();
+      set('rw',gv===wv,`쓰기 ${tw}ms · 읽기 ${Math.round(performance.now()-t2)}ms${gv===wv?'':' · 읽은 값이 다름'}`,Math.round(performance.now()-t));return tok}
+    catch(e){set('rw',false,e.message,Math.round(performance.now()-t));return null}}
+  // 스트리밍 받기: EventSource로 연결해 두고 일반 요청으로 값을 바꾼 뒤, 바뀐 값이 스트림으로 도착하는지·얼마나 걸리는지 잰다.
+  // 학교 필터가 긴 응답을 끝날 때까지 붙잡아 두면(버퍼링) 여기서 '도착하지 않음'이 나온다.
+  function testSse(tok){run('sse');const t=performance.now();
+    return new Promise(res=>{let done=false,es,sent=0,stamp=String(Date.now());
+      const fin=(ok,msg)=>{if(done)return;done=true;try{es&&es.close()}catch(_){}set('sse',ok,msg,Math.round(performance.now()-t));res(ok)};
+      if(!tok){fin(false,'로그인 토큰이 없어 시험하지 못함');return}
+      const u=`${FB.databaseURL}/${ROOT}/nettest/sse.json?auth=${tok}`;
+      try{es=new EventSource(u)}catch(e){fin(false,'열 수 없음: '+e.message);return}
+      let first=0;es.addEventListener('put',e=>{let d={};try{d=JSON.parse(e.data)}catch(_){}
+        if(!first){first=performance.now();sent=performance.now();fetch(u,{method:'PUT',body:JSON.stringify(stamp)}).catch(()=>{});return}
+        if(d.data===stamp)fin(true,`스트림 연결 ${Math.round(first-t)}ms · 바뀐 값 도착 ${Math.round(performance.now()-sent)}ms`)});
+      es.onerror=()=>{if(es.readyState===2)fin(false,'스트림 연결이 막힘')};
+      setTimeout(()=>fin(false,first?'연결은 됐지만 바뀐 값이 15초 동안 도착하지 않음(필터가 붙잡는 것으로 보임)':'15초 동안 스트림이 열리지 않음'),15000)})}
   // 수업용 화면이 쓰는 Apps Script 서버(명단 읽기). 읽기만 하고 아무것도 쓰지 않는다.
   function testGas(){run('gas');const t=performance.now();const url=CFG.APPS_SCRIPT_URL;
     if(!url){set('gas',false,'config.js에 주소 없음');return Promise.resolve(false)}
@@ -98,39 +131,34 @@
   function verdict(){
     const v=[],ok=k=>R[k]&&R[k].ok===true,no=k=>R[k]&&R[k].ok===false;
     if(ok('sdkrt'))v.push('✅ <b>이 망에서 실시간 연결이 됩니다.</b> 앱이 지금 방식 그대로 동작합니다.');
-    else if(ok('lp'))v.push('🟡 <b>웹소켓만 막혀 있습니다.</b> 앱을 롱 폴링 방식으로 바꾸면 이 망에서도 쓸 수 있습니다(코드 수정으로 해결 가능).');
+    else if(ok('rw')&&ok('sse'))v.push('🟡 <b>웹소켓으로는 데이터가 오가지 않지만, 일반 요청·스트리밍으로는 됩니다.</b> 앱의 연결 방식을 바꾸면 이 망에서도 쓸 수 있습니다(코드 수정 필요).');
+    else if(ok('rw'))v.push('🟠 <b>일반 요청으로 쓰고 읽기는 되지만 실시간 받기(스트리밍)가 안 됩니다.</b> 앱을 몇 초마다 다시 읽는 방식으로 바꾸면 쓸 수는 있지만 반응이 느려집니다. 허용 요청이나 핫스팟을 권합니다.');
     else if(no('sdk'))v.push('🔴 <b>Firebase 프로그램 파일(www.gstatic.com)이 막혀 있습니다.</b> 정보부에 허용 요청이 필요합니다.');
     else if(no('auth'))v.push('🔴 <b>로그인 서버가 막혀 있습니다.</b> identitytoolkit.googleapis.com, securetoken.googleapis.com 허용 요청이 필요합니다.');
-    else if(no('rest'))v.push(`🔴 <b>데이터베이스 주소가 막혀 있습니다.</b> ${DB_HOST} (그리고 *.firebasedatabase.app) 허용 요청이 필요합니다.`);
-    else v.push('🔴 <b>실시간 연결이 되지 않습니다.</b> 주소는 열려 있지만 연결이 유지되지 않습니다(필터가 긴 연결을 끊는 것으로 보임). 허용 요청 또는 핫스팟이 필요합니다.');
+    else if(no('rest'))v.push(`🔴 <b>데이터베이스 주소가 막혀 있습니다.</b> ${DB_HOST} (그리고 *.firebasedatabase.app 전체 - 서버가 s-gke-….firebasedatabase.app 같은 내부 주소로 옮겨 연결함) 허용 요청이 필요합니다.`);
+    else v.push('🔴 <b>실시간 연결이 되지 않습니다.</b> 주소는 열려 있지만 연결 위에서 데이터가 오가지 않습니다(학교 필터가 웹소켓 데이터를 붙잡거나 검사하는 것으로 보임). 정보부에 *.firebasedatabase.app·*.firebaseio.com의 <b>웹소켓 허용(보안 검사 제외)</b>을 요청하거나 핫스팟이 필요합니다.');
     if(!ok('sdkrt'))v.push('대회 날은 만약을 위해 <b>핫스팟(LTE 라우터)</b>을 예비로 준비하세요.');
+    if(window.__fbWsFlagCleared)v.push("ℹ 이 기기에 Firebase 연결 기록(내부 주소·웹소켓 실패)이 남아 있어 지웠어요. 이 기록 때문에 연결이 안 됐을 수 있으니, 같은 망에서 <b>한 번 더 점검</b>해 주세요.");
+    if(HID.n)v.unshift(`⚠ <b>점검 중에 화면이 ${HID.n}번 숨겨졌어요</b>(다른 탭·앱으로 이동하거나 화면 꺼짐). 이러면 브라우저가 페이지를 느리게 돌려 '응답 없음'이 잘못 나올 수 있어요. <b>화면을 켠 채로 다시 점검</b>해 주세요.`);
     $('verdict').innerHTML=v.join('<br>');$('verdict').hidden=false;
   }
 
   $('go').onclick=async()=>{
-    $('go').disabled=true;for(const k in R)delete R[k];draw();$('verdict').hidden=true;
-    const c=navigator.connection||{};$('env').textContent=`점검 시각 ${new Date().toLocaleString('ko-KR')} · 연결 종류 ${c.effectiveType||c.type||'알 수 없음'} · ${navigator.userAgent}`;
+    $('go').disabled=true;for(const k in R)delete R[k];draw();$('verdict').hidden=true;HID.n=document.hidden?1:0;
+    const c=navigator.connection||{};$('env').textContent=`점검 시각 ${new Date().toLocaleString('ko-KR')} · 연결 종류 ${c.effectiveType||c.type||'알 수 없음'}${window.__fbWsFlagCleared?' · 이 기기에 남아 있던 Firebase 연결 기록을 지웠음':''} · ${navigator.userAgent}`;
     const sdkOk=await testSdk();
     await testRest();await testWs();
     if(sdkOk){
       // 앱 기본 방식(웹소켓 우선)으로 먼저 연결해 본다
       const a=firebase.initializeApp(FB,'nt-default');const authOk=await testAuth(a);
       if(authOk)await testRt('sdkrt',a,15000);else{set('sdkrt',false,'로그인이 안 돼 시험하지 못함')}
-      // 롱 폴링: 이 SDK(compat 10.12.2)에는 롱 폴링 강제 함수가 없다. 대신 SDK는 '지난번 웹소켓 실패' 표시
-      // (localStorage 'firebase:previous_websocket_failure')가 있으면 처음 연결을 롱 폴링으로 하므로, 그 표시를 잠깐 남기고 새로 연결한다.
-      // (연결된 뒤 웹소켓으로 올라가려 할 수 있지만, 웹소켓이 막힌 망이면 롱 폴링 그대로 남는다) 시험이 끝나면 표시를 지운다.
-      const KEY='firebase:previous_websocket_failure';
-      try{
-        try{localStorage.setItem(KEY,'true')}catch(_){}
-        const b=firebase.initializeApp(FB,'nt-lp');
-        try{await withTimeout(b.auth().signInAnonymously(),15000)}catch(e){}
-        await testRt('lp',b,20000);
-      }catch(e){set('lp',false,e.message)}
-      finally{try{localStorage.removeItem(KEY)}catch(_){}}
-    }else{['auth','sdkrt','lp'].forEach(k=>set(k,false,'프로그램 파일이 없어 시험하지 못함'))}
+      const tok=authOk?await testRw(a):null;if(!authOk)set('rw',false,'로그인이 안 돼 시험하지 못함');
+      await testSse(tok);
+    }else{['auth','sdkrt','rw','sse'].forEach(k=>set(k,false,'프로그램 파일이 없어 시험하지 못함'))}
     await testGas();
     verdict();$('go').disabled=false;$('go').textContent='다시 점검';
   };
+  const HID={n:0};document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('go').disabled)HID.n++});
   draw();
   // 주소에 ?auto=1을 붙이면 열자마자 점검을 시작한다
   if(new URLSearchParams(location.search).get('auto')==='1')setTimeout(()=>$('go').click(),300);
