@@ -895,7 +895,10 @@
   const lg={st:null,run:null,pend:null,ref:null,seenAdds:null};
   // 서버 시각. Firebase가 주는 보정값(fb.offset)은 대략적이라, 같은 과녁을 찍은 두 태블릿 기록이 0.39초씩 어긋났고
   // 그만큼 3-2-1이 어긋났다. 그래서 lgSync()가 서버와 직접 시간을 주고받아 잰 보정값(lg.offset)을 쓴다(못 쟀으면 fb.offset).
-  const lgNow=()=>Date.now()+(lg.offset!=null?lg.offset:fb.offset);
+  // 기준 시계: 기기 시계(Date.now) 대신 점프하지 않는 내부 시계(performance.now)에 보정값(lg.poff)을 더한다.
+  // 기기 시계는 인터넷 시간 맞추기 등으로 갑자기 몇 초씩 점프할 수 있어, 시계를 맞춘 뒤 점프하면 다음 맞추기까지 시작 시각이 어긋났다
+  // (빔프로젝터 PC의 전광판만 시작이 어긋남, 2026-11-30). 기기 시계와 내부 시계의 차이가 벌어지면(점프·잠들었다 깸) 바로 다시 맞춘다.
+  const lgNow=()=>lg.poff!=null?performance.now()+lg.poff:Date.now()+(lg.offset!=null?lg.offset:fb.offset);
   // 인터넷 시계 맞추기와 같은 방법: 서버 시각을 기록하고(왕복 시간 RTT), '보낸 시각과 받은 시각의 가운데'에 서버가 기록했다고 본다.
   // 5번 재서 왕복 시간이 가장 짧았던(지연이 가장 적었던) 값을 쓴다. 오차는 대략 그 왕복 시간의 절반 이내.
   async function lgSync(){
@@ -903,13 +906,13 @@
     const ref=fb.db.ref(LG_ROOT+'/clock/'+LANE_FIXED);let best=null;
     try{
       for(let i=0;i<8;i++){   // 8번 재서 왕복이 가장 짧은 값(예전 5번)
-        const t0=Date.now();await ref.set(firebase.database.ServerValue.TIMESTAMP);const t1=Date.now();
+        const t0=performance.now();await ref.set(firebase.database.ServerValue.TIMESTAMP);const t1=performance.now();
         // get()은 서버에서 실제로 기록된 값을 읽는다(once는 기기 안의 추정값을 돌려줄 수 있음)
         const sv=Number((await ref.get()).val());if(!sv)continue;
         const rtt=t1-t0,off=sv-(t0+t1)/2;if(!best||rtt<best.rtt)best={rtt,off};
         await new Promise(r=>setTimeout(r,150));
       }
-      if(best){lg.offset=Math.round(best.off);lg.syncRtt=best.rtt;lg.syncAt=Date.now()}
+      if(best){lg.poff=best.off;lg.wallGap=Date.now()-performance.now();lg.offset=Math.round(best.off-lg.wallGap);lg.syncRtt=Math.round(best.rtt);lg.syncAt=Date.now()}
     }catch(e){}finally{lg.syncing=false}
   }
   // Firebase는 숫자 키가 촘촘한 객체를 배열([null,..])로 돌려준다. 빈칸을 빼고 객체로 되돌린다.
@@ -929,7 +932,9 @@
     });
     lgSched();setInterval(lgPush,5000);   // 5초마다 상태를 다시 올려 컨트롤 타워의 '태블릿 연결' 표시를 유지
     // 시계 맞추기: 접속 직후 한 번, 이후 2분마다(사격 중에는 하지 않음 - 진행 중 시계가 바뀌면 남은 시간이 튐)
-    lgSync();setInterval(()=>{if(!(lg.run&&!lg.run.done&&state.running))lgSync()},120000);
+    lgSync();setInterval(()=>{if(!(lg.run&&!lg.run.done&&state.running))lgSync()},30000);   // 경기가 없을 때 30초마다(예전 2분)
+    // 기기 시계 점프·잠듦 감지: 기기 시계와 내부 시계의 차이가 0.15초 넘게 변하면 바로 다시 맞춘다(사격 중이어도 - 틀린 시계보다 낫다)
+    setInterval(()=>{if(lg.poff==null||lg.syncing)return;const g=Date.now()-performance.now();if(Math.abs(g-lg.wallGap)>150){lg.jumps=(lg.jumps||0)+1;lg.wallGap=g;lgSync()}},1000);
   }
   function lgOnState(st){
     // 대회가 끝난 뒤 남은 리그 상태가 수업 시간 태블릿에 뜨지 않도록, 6시간 넘게 아무 변화가 없던 상태는 없는 것으로 본다.
@@ -989,7 +994,7 @@
     const r=lg.run||{},live=state.matchCfg&&state.matchCfg.mode==='league';
     return{online:true,calibrated:!!(state.center&&state.radius),runId:r.runId||null,kind:r.kind||null,cls:r.cls||null,
       shots:r.final||(live?lgShots():[]),done:!!r.done&&!r.aborted,timeUp:!!r.timeUp,finishMs:r.finishMs==null?null:r.finishMs,
-      failed:!!r.failed,perf:lgPerf(),sync:lg.offset!=null?{off:lg.offset,fbOff:Math.round(fb.offset),rtt:lg.syncRtt}:null,at:firebase.database.ServerValue.TIMESTAMP};
+      failed:!!r.failed,perf:lgPerf(),sync:lg.offset!=null?{off:lg.offset,fbOff:Math.round(fb.offset),rtt:lg.syncRtt,jumps:lg.jumps||0,age:Math.round((Date.now()-(lg.syncAt||0))/1000)}:null,at:firebase.database.ServerValue.TIMESTAMP};
   }
   // 카메라 장면 분석 상태: 건너뛴 장면 비율(skip%)이 높으면 레이저를 놓칠 수 있다(빛이 보통 한 장면에만 찍힘).
   function lgPerf(){
