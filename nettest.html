@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LASER MATCH · 학교 망 점검</title>
+<style>
+  /* 학교 망 점검 페이지(수업·리그 화면과 무관).
+     학교 망에서 '실시간 연결됨'이 안 뜨는 원인을 찾는다. Firebase 실시간 연결은
+     ① 프로그램 파일(gstatic) → ② 익명 로그인(identitytoolkit·securetoken) → ③ 데이터베이스 주소 → ④ 실시간 통신(웹소켓, 안 되면 롱 폴링)
+     순서로 이루어지는데, 학교·교육청 필터는 보통 이 중 하나를 막는다. 어디가 막혔는지에 따라 해결이 다르다
+     (웹소켓만 막힘 → 앱을 롱 폴링으로 바꾸면 됨 / 주소가 막힘 → 정보부에 허용 요청 / 둘 다 어려움 → 핫스팟). */
+  :root{--bg:#07111f;--panel:#101d30;--line:#29415e;--text:#f5f8ff;--muted:#b9c7d8;--cyan:#29e7d6;--lime:#b7ff3c;--red:#ff4d66;--gold:#ffc940}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Malgun Gothic",sans-serif;font-size:16px}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-size:1.3rem;margin:0 0 6px}
+  .muted{color:var(--muted)}
+  button{min-height:52px;border-radius:12px;border:0;background:var(--cyan);color:#07111f;font-weight:900;font-size:1.05rem;padding:0 22px;margin:10px 0}
+  button:disabled{opacity:.4}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:10px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{color:var(--muted);font-size:.85rem}
+  td.st{font-size:1.25rem;font-weight:900;white-space:nowrap}
+  .ok{color:var(--lime)}.no{color:var(--red)}.wait{color:var(--gold)}
+  .small{font-size:.82rem;color:var(--muted)}
+  .verdict{margin-top:14px;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:14px;font-size:1.05rem;line-height:1.6}
+  .verdict b{color:var(--gold)}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛜 학교 망 점검</h1>
+  <div class="muted">점검할 망(학교 와이파이·유선)에 연결한 기기에서 열고 [점검 시작]을 누르세요. 1분 안에 끝납니다. 끝나면 이 화면을 사진으로 찍어 보내 주세요.</div>
+  <button id="go">점검 시작</button>
+  <table><thead><tr><th style="width:42%">항목</th><th>결과</th><th>자세히</th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="verdict" id="verdict" hidden></div>
+  <div class="small" id="env" style="margin-top:10px"></div>
+</div>
+<script>
+(function(){
+  'use strict';
+  const CFG=window.LASER_CONFIG||{},FB=CFG.FIREBASE||{},ROOT=String(CFG.LEAGUE_ROOT||'league_test');
+  const $=id=>document.getElementById(id);
+  const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
+  const DB_HOST=(FB.databaseURL||'').replace(/^https?:\/\//,'').replace(/\/$/,''),NS=FB.projectId?FB.projectId+'-default-rtdb':'';
+  const T=[
+    ['sdk','① Firebase 프로그램 파일 받기','www.gstatic.com'],
+    ['auth','② 익명 로그인','identitytoolkit.googleapis.com · securetoken.googleapis.com'],
+    ['rest','③ 데이터베이스 주소(일반 요청)',DB_HOST],
+    ['ws','④-1 실시간 통신: 웹소켓',DB_HOST+' (wss)'],
+    ['sdkrt','④-2 실시간 연결: 앱 기본 방식','지금 앱이 쓰는 방식'],
+    ['lp','④-3 실시간 연결: 롱 폴링','웹소켓 대신 일반 요청을 반복하는 방식'],
+    ['gas','(참고) 수업용 기록 서버','script.google.com (Apps Script)']
+  ];
+  const R={};
+  function draw(){$('rows').innerHTML=T.map(([k,name,host])=>{const r=R[k]||{};const cls=r.ok===true?'ok':r.ok===false?'no':'wait';const mark=r.ok===true?'✔ 됨':r.ok===false?'✘ 안 됨':(r.run?'⏳ 확인 중':'-');
+    return `<tr><td><b>${name}</b><div class="small">${host}</div></td><td class="st ${cls}">${mark}</td><td class="small">${r.msg||''}${r.ms!=null?` (${r.ms}ms)`:''}</td></tr>`}).join('')}
+  function set(k,ok,msg,ms){R[k]={ok,msg,ms};draw()}
+  function run(k){R[k]={run:true};draw()}
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const withTimeout=(p,ms,what)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(what||'응답 시간 초과')),ms))]);
+  function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('받을 수 없음'));document.head.appendChild(s)})}
+
+  async function testSdk(){run('sdk');const t=performance.now();
+    try{await withTimeout(Promise.all(['firebase-app-compat.js'].map(f=>loadScript(SDK+f))),12000);await withTimeout(Promise.all(['firebase-auth-compat.js','firebase-database-compat.js'].map(f=>loadScript(SDK+f))),12000);
+      set('sdk',true,'파일 3개 받음',Math.round(performance.now()-t));return true}
+    catch(e){set('sdk',false,e.message,Math.round(performance.now()-t));return false}}
+  async function testAuth(app){run('auth');const t=performance.now();
+    try{await withTimeout(app.auth().signInAnonymously(),15000);set('auth',true,'로그인 성공',Math.round(performance.now()-t));return true}
+    catch(e){set('auth',false,(e.code||'')+' '+(e.message||e),Math.round(performance.now()-t));return false}}
+  // 데이터베이스 주소에 일반 요청을 보낸다. 로그인 없이 보내므로 '권한 없음(401)' 응답이 정상 - 응답이 오기만 하면 주소는 열려 있다.
+  async function testRest(){run('rest');const t=performance.now();
+    try{const r=await withTimeout(fetch(FB.databaseURL+'/.json?shallow=true',{cache:'no-store'}),12000);set('rest',true,`응답 받음(HTTP ${r.status}${r.status===401?' · 로그인 전이라 정상':''})`,Math.round(performance.now()-t));return true}
+    catch(e){set('rest',false,'요청이 막힘: '+e.message,Math.round(performance.now()-t));return false}}
+  // Firebase 실시간 통신 주소로 웹소켓을 직접 열어 본다. 서버가 첫 인사(handshake)를 보내오면 웹소켓이 통과하는 것.
+  function testWs(){run('ws');const t=performance.now();
+    return new Promise(res=>{let done=false,ws;const fin=(ok,msg)=>{if(done)return;done=true;try{ws&&ws.close()}catch(_){}set('ws',ok,msg,Math.round(performance.now()-t));res(ok)};
+      try{ws=new WebSocket(`wss://${DB_HOST}/.ws?v=5&ns=${NS}`)}catch(e){fin(false,'열 수 없음: '+e.message);return}
+      ws.onmessage=()=>fin(true,'서버 응답 받음');ws.onerror=()=>fin(false,'연결이 막힘(웹소켓 차단으로 보임)');ws.onclose=e=>fin(false,`연결이 끊김(코드 ${e.code})`);
+      setTimeout(()=>fin(false,'12초 동안 응답 없음(웹소켓 차단으로 보임)'),12000)})}
+  // .info/connected가 true가 되면 실시간 연결 성공. 이어서 쓰기·읽기 한 번으로 왕복 시간을 잰다.
+  async function testRt(k,app,ms){run(k);const t=performance.now();
+    try{const db=app.database();
+      await withTimeout(new Promise(res=>{const r=db.ref('.info/connected');const h=s=>{if(s.val()===true){r.off('value',h);res()}};r.on('value',h)}),ms,'연결되지 않음');
+      const t1=performance.now(),ref=db.ref(ROOT+'/nettest/'+k);await withTimeout(ref.set(firebase.database.ServerValue.TIMESTAMP),8000,'쓰기 응답 없음');await withTimeout(ref.get(),8000,'읽기 응답 없음');
+      set(k,true,`연결됨 · 쓰기+읽기 ${Math.round(performance.now()-t1)}ms`,Math.round(performance.now()-t));return true}
+    catch(e){set(k,false,e.message,Math.round(performance.now()-t));return false}}
+  // 수업용 화면이 쓰는 Apps Script 서버(명단 읽기). 읽기만 하고 아무것도 쓰지 않는다.
+  function testGas(){run('gas');const t=performance.now();const url=CFG.APPS_SCRIPT_URL;
+    if(!url){set('gas',false,'config.js에 주소 없음');return Promise.resolve(false)}
+    return new Promise(res=>{const cb='ntCb_'+Date.now();let done=false;const s=document.createElement('script');
+      const fin=(ok,msg)=>{if(done)return;done=true;window[cb]=function(){};s.remove();set('gas',ok,msg,Math.round(performance.now()-t));res(ok)};
+      window[cb]=()=>fin(true,'응답 받음');s.onerror=()=>fin(false,'요청이 막힘');s.src=`${url}?action=roster&callback=${cb}`;document.head.appendChild(s);setTimeout(()=>fin(false,'20초 동안 응답 없음'),20000)})}
+
+  function verdict(){
+    const v=[],ok=k=>R[k]&&R[k].ok===true,no=k=>R[k]&&R[k].ok===false;
+    if(ok('sdkrt'))v.push('✅ <b>이 망에서 실시간 연결이 됩니다.</b> 앱이 지금 방식 그대로 동작합니다.');
+    else if(ok('lp'))v.push('🟡 <b>웹소켓만 막혀 있습니다.</b> 앱을 롱 폴링 방식으로 바꾸면 이 망에서도 쓸 수 있습니다(코드 수정으로 해결 가능).');
+    else if(no('sdk'))v.push('🔴 <b>Firebase 프로그램 파일(www.gstatic.com)이 막혀 있습니다.</b> 정보부에 허용 요청이 필요합니다.');
+    else if(no('auth'))v.push('🔴 <b>로그인 서버가 막혀 있습니다.</b> identitytoolkit.googleapis.com, securetoken.googleapis.com 허용 요청이 필요합니다.');
+    else if(no('rest'))v.push(`🔴 <b>데이터베이스 주소가 막혀 있습니다.</b> ${DB_HOST} (그리고 *.firebasedatabase.app) 허용 요청이 필요합니다.`);
+    else v.push('🔴 <b>실시간 연결이 되지 않습니다.</b> 주소는 열려 있지만 연결이 유지되지 않습니다(필터가 긴 연결을 끊는 것으로 보임). 허용 요청 또는 핫스팟이 필요합니다.');
+    if(!ok('sdkrt'))v.push('대회 날은 만약을 위해 <b>핫스팟(LTE 라우터)</b>을 예비로 준비하세요.');
+    $('verdict').innerHTML=v.join('<br>');$('verdict').hidden=false;
+  }
+
+  $('go').onclick=async()=>{
+    $('go').disabled=true;for(const k in R)delete R[k];draw();$('verdict').hidden=true;
+    const c=navigator.connection||{};$('env').textContent=`점검 시각 ${new Date().toLocaleString('ko-KR')} · 연결 종류 ${c.effectiveType||c.type||'알 수 없음'} · ${navigator.userAgent}`;
+    const sdkOk=await testSdk();
+    await testRest();await testWs();
+    if(sdkOk){
+      // 앱 기본 방식(웹소켓 우선)으로 먼저 연결해 본다
+      const a=firebase.initializeApp(FB,'nt-default');const authOk=await testAuth(a);
+      if(authOk)await testRt('sdkrt',a,15000);else{set('sdkrt',false,'로그인이 안 돼 시험하지 못함')}
+      // 롱 폴링: 이 SDK(compat 10.12.2)에는 롱 폴링 강제 함수가 없다. 대신 SDK는 '지난번 웹소켓 실패' 표시
+      // (localStorage 'firebase:previous_websocket_failure')가 있으면 처음 연결을 롱 폴링으로 하므로, 그 표시를 잠깐 남기고 새로 연결한다.
+      // (연결된 뒤 웹소켓으로 올라가려 할 수 있지만, 웹소켓이 막힌 망이면 롱 폴링 그대로 남는다) 시험이 끝나면 표시를 지운다.
+      const KEY='firebase:previous_websocket_failure';
+      try{
+        try{localStorage.setItem(KEY,'true')}catch(_){}
+        const b=firebase.initializeApp(FB,'nt-lp');
+        try{await withTimeout(b.auth().signInAnonymously(),15000)}catch(e){}
+        await testRt('lp',b,20000);
+      }catch(e){set('lp',false,e.message)}
+      finally{try{localStorage.removeItem(KEY)}catch(_){}}
+    }else{['auth','sdkrt','lp'].forEach(k=>set(k,false,'프로그램 파일이 없어 시험하지 못함'))}
+    await testGas();
+    verdict();$('go').disabled=false;$('go').textContent='다시 점검';
+  };
+  draw();
+  // 주소에 ?auto=1을 붙이면 열자마자 점검을 시작한다
+  if(new URLSearchParams(location.search).get('auto')==='1')setTimeout(()=>$('go').click(),300);
+})();
+</script>
+</body>
+</html>
