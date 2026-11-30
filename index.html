@@ -463,7 +463,9 @@
     // 숫자가 바뀌는 순간(끝 시각 기준 1초 경계) 바로 뒤에 다시 그린다. 0.15초마다 그리면 태블릿마다 숫자가 바뀌는 순간이 최대 0.15초 달랐다.
     // (리그는 lgBegin이 countdownEnd를 컨트롤 타워 시작 시각에 맞춰 다시 정하므로, 매번 그 값을 기준으로 계산한다)
     // 새 인식이면 카운트다운이 끝나는 바로 그 순간 '사격 시작'(다음 카메라 장면까지 기다리지 않게 - 태블릿끼리 같은 순간에 뜨도록)
-    const loop=()=>{if(!tick()){countdownTimer=0;if(ne.on&&neActive()&&!state.detectorReady&&performance.now()-ne.startAt>=400)markDetectorReady();return}const rem=((state.countdownEnd-performance.now())%1000+1000)%1000;countdownTimer=setTimeout(loop,Math.min(200,rem+4))};
+    // 새 인식은 원래 카메라 화면이 그려질 때마다(requestVideoFrameCallback) neTick이 켜는데, 그 반복이 멈춘 기기·화면에서는
+    // 카운트다운이 끝나도 '준비 중'에 머물렀다(시작 시각 비교 시험). 카운트다운 중에도 neTick을 불러 미리 켜 둔다.
+    const loop=()=>{if(state.running&&neActive())neTick();if(!tick()){countdownTimer=0;if(ne.on&&neActive()&&!state.detectorReady&&performance.now()-ne.startAt>=400)markDetectorReady();return}const rem=((state.countdownEnd-performance.now())%1000+1000)%1000;countdownTimer=setTimeout(loop,Math.min(200,rem+4))};
     loop();
   }
   function showGo(){
