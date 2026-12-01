@@ -112,7 +112,7 @@
   // 전광판 기록은 기기마다 따로 남긴다(clockinfo/boards/{기기}). 예전엔 clockinfo/board 하나라 노트북과 프로젝터가 서로 덮어써서
   // 프로젝터에서 2초 느릴 때 프로젝터 기록을 볼 수 없었다. ver로 TV가 옛 파일(캐시)을 쓰는지도 확인한다.
   // lag: 1초 경계 다시 그리기가 늦게 실행된 최대값(TV처럼 느린 기기에서 화면이 늦게 바뀌는지), late: 시작 순간 화면이 바뀐 지연.
-  const BV='20261201a',DIAG=/[?&]diag=1/.test(location.search);
+  const BV='20261201b',DIAG=/[?&]diag=1/.test(location.search);
   S.dev=(()=>{try{let d=localStorage.getItem('boardDev');if(!d){d='b'+Math.random().toString(36).slice(2,8);localStorage.setItem('boardDev',d)}return d}catch(_){return 'b'+Math.random().toString(36).slice(2,8)}})();
   S.lag=0;S.late=null;S.lastErr=null;
   const tmo=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);   // 응답이 안 와도 시계 맞추기가 멈추지 않게
@@ -125,7 +125,7 @@
         // 빠르기: 20초 넘게 떨어진 가장 오래된 기준점과 지금을 이어 계산(왕복 오차가 작아지도록). 0.9~1.1 밖은 무시.
         const o=S.samples.find(x=>best.p-x.p>20000);if(o){const k=(best.sv-o.sv)/(best.p-o.p);if(k>0.9&&k<1.1)S.rate=k}
         S.base={p:best.p,sv:best.sv};S.wallGap=Date.now()-performance.now();S.sync=Math.round(best.sv-best.p-S.wallGap);S.lastSync=performance.now();
-        S.lastErr=err;const info={ver:BV,dev:S.dev,err,rate:Math.round(S.rate*100000)/100000,off:S.sync,fbOff:Math.round(S.offset),rtt:Math.round(best.rtt),jumps:S.jumps||0,n:S.samples.length,lag:Math.round(S.lag),late:S.late,paint:Math.round(S.paint||0),ahead:AHEAD,at:firebase.database.ServerValue.TIMESTAMP,ua:navigator.userAgent.slice(0,120)};S.lag=0;S.paint=0;
+        S.lastErr=err;const info={ver:BV,dev:S.dev,err,rate:Math.round(S.rate*100000)/100000,off:S.sync,fbOff:Math.round(S.offset),rtt:Math.round(best.rtt),jumps:S.jumps||0,n:S.samples.length,lag:Math.round(S.lag),late:S.late,paint:Math.round(S.paint||0),net:Math.round(S.net||0),netLast:S.netLast==null?null:S.netLast,netN:S.netN||0,ahead:AHEAD,at:firebase.database.ServerValue.TIMESTAMP,ua:navigator.userAgent.slice(0,120)};S.lag=0;S.paint=0;
         S.db.ref(ROOT+'/clockinfo/board').set(info).catch(()=>{});S.db.ref(ROOT+'/clockinfo/boards/'+S.dev).set(info).catch(()=>{});
         if(err!=null&&Math.abs(err)>300)S.db.ref(ROOT+'/clockinfo/boardErr').push({dev:S.dev,err,rate:S.rate,at:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{});
       }
@@ -136,7 +136,7 @@
     try{render()}catch(e){console.warn(e)}const st=S.st,ref=(st&&st.endAt)||0,t=now();
     if(st&&st.startAt&&st.runId&&t>=st.startAt&&S.prevT<st.startAt&&S.lateRun!==st.runId){S.lateRun=st.runId;S.late=Math.round(t-st.startAt)}S.prevT=t;   // 시작 순간을 직접 지나간 경우만(이미 진행 중에 열면 기록 안 함)
     if(DIAG){let d=$('bdiag');if(!d){d=document.createElement('div');d.id='bdiag';d.style.cssText='position:fixed;left:.5vw;bottom:.5vh;z-index:9;font:700 1.6vh monospace;color:#ff0;background:#000c;padding:.3vh .6vw;border-radius:.6vh';document.body.appendChild(d)}
-      d.textContent=`v${BV} ${S.dev} · 빠르기 ${S.rate.toFixed(4)} · 오차 ${S.lastErr==null?'-':S.lastErr}ms · 왕복 ${S.base?'':'(미보정) '}${S.samples.length?Math.round(S.samples[S.samples.length-1].rtt):'-'}ms · 늦음 ${Math.round(S.lag)}ms · 그리기 ${Math.round(S.paint||0)}ms · 앞당김 ${AHEAD}ms · 시작 ${S.late==null?'-':S.late}ms · 시계차 ${S.sync==null?'-':S.sync}ms`}
+      d.textContent=`v${BV} ${S.dev} · 빠르기 ${S.rate.toFixed(4)} · 오차 ${S.lastErr==null?'-':S.lastErr}ms · 왕복 ${S.base?'':'(미보정) '}${S.samples.length?Math.round(S.samples[S.samples.length-1].rtt):'-'}ms · 늦음 ${Math.round(S.lag)}ms · 그리기 ${Math.round(S.paint||0)}ms · 받기 ${S.netLast==null?'-':S.netLast}ms(최대 ${Math.round(S.net||0)}) · 앞당김 ${AHEAD}ms · 시작 ${S.late==null?'-':S.late}ms · 시계차 ${S.sync==null?'-':S.sync}ms`}
     const rem=((ref-t)%1000+1000)%1000,w=Math.min(250,rem+4);S.due=performance.now()+w;setTimeout(sched,w)}
   const ref=p=>S.db.ref(ROOT+'/'+p);
   function fmt(ms){const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
@@ -251,7 +251,8 @@
     S.db.ref('.info/connected').on('value',s=>{const on=s.val()===true;$('conn').textContent=on?'● 실시간 연결됨':'연결 끊김 · 재연결 중';$('conn').className='conn '+(on?'ok':'bad')});
     firebase.auth().signInAnonymously().then(()=>{
       ref('state').on('value',s=>{S.st=s.val();if(S.st)S.st.lanes=norm(S.st.lanes);watchReveal(S.st);render()});
-      ref('live').on('value',s=>{S.live=norm(s.val());render()});
+      // net: 태블릿이 탄착을 올린 서버 시각(at)부터 이 전광판이 받기까지 걸린 시간(최대). 작으면 늦음은 데이터가 아니라 TV·프로젝터 화면 쪽.
+      ref('live').on('value',s=>{const v=norm(s.val()),t=now()-AHEAD;S.atSeen=S.atSeen||{};Object.keys(v).forEach(l=>{const a=Number(v[l]&&v[l].at);if(!a||a===S.atSeen[l])return;if(S.atSeen[l]!=null){const d=t-a;S.netLast=Math.round(d);if(d>(S.net||0))S.net=d;S.netN=(S.netN||0)+1}S.atSeen[l]=a});S.live=v;render()});
       // 처음엔 8번 재서 맞추고, 그 뒤로는 경기 중에도 10초마다 3번씩 가볍게 다시 맞춘다(빠르기 보정이 쌓이면 한 번에 고쳐지는 양은 작다)
       sched();syncClock(8);setInterval(()=>syncClock(3),10000);
       // PC 시계 점프·절전 감지: PC 시계와 내부 시계의 차이가 0.15초 넘게 변하면 바로 다시 맞춘다
