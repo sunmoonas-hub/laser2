@@ -428,7 +428,9 @@
 
   // 리그 경기 중이면 컨트롤 타워 대회 설정의 0점 인정 경계(state.missLimit)를 쓴다(없으면 1.8).
   // (lg는 아래쪽에서 만들어져 처음 그릴 때는 아직 없을 수 있어 try로 감싼다)
-  function missLimit(){if(state.paperMultiple)return state.paperMultiple;let m=0;try{m=state.matchCfg&&state.matchCfg.mode==='league'&&lg.st&&Number(lg.st.missLimit)}catch(_){}return m>=1.2&&m<=6?m:MISS_LIMIT}
+  // 리그 경계: 예전엔 리그 경기 중에만 컨트롤 타워 값을 써서, 대기 중 화면의 노란 점선은 늘 1.8로 보였다(설정 2.5인데 1.8로 보임).
+  // 이제 사로가 배정돼 있으면 대기 중에도 그 값을 쓴다. 수업용 경기가 진행 중일 때만 원래 값.
+  function missLimit(){if(state.paperMultiple)return state.paperMultiple;let m=0;try{const cls=state.running&&state.matchCfg&&state.matchCfg.mode!=='league';m=!cls&&LANE_FIXED&&lg.st&&lg.st.lanes&&lg.st.lanes[LANE_FIXED]&&Number(lg.st.missLimit)}catch(_){}return m>=1.2&&m<=6?m:MISS_LIMIT}
   function canvasPoint(ev){const r=els.overlay.getBoundingClientRect();return{x:ev.clientX-r.left,y:ev.clientY-r.top}}
   function drawOverlay(){
     const width=els.overlay.clientWidth,height=els.overlay.clientHeight;ctx.clearRect(0,0,width,height);
@@ -945,7 +947,7 @@
     // 진행 중이던 리그 경기가 중지됐거나 컨트롤 타워가 다른 경기로 넘어갔으면 멈춘다(기록은 남기지 않음).
     if(r&&!r.done&&state.running&&state.matchCfg&&state.matchCfg.mode==='league'&&(!st||st.runId!==r.runId||st.phase==='stopped'))lgAbort(st&&st.phase==='stopped'?'컨트롤 타워에서 중지했어요.':'경기가 바뀌어 멈췄어요.');
     if(st&&mine&&(st.phase==='practice'||st.phase==='shooting')&&st.runId&&(!lg.run||lg.run.runId!==st.runId)&&lg.pend!==st.runId&&lgNow()<st.endAt)lgBegin(st.runId);
-    lgRender();lgPush();
+    lgRender();lgPush();try{drawOverlay()}catch(_){}   // 0점 경계가 바뀌었을 수 있으니 점선을 다시 그린다
   }
   function lgBegin(runId){
     const st=lg.st;if(!st||st.runId!==runId)return;
@@ -1353,7 +1355,7 @@
       const dx=x-t.x,dy=y-t.y,ex=(dx*tca+dy*tsa)*irx,ey=(-dx*tsa+dy*tca)*iry;
       return ex*ex+ey*ey<=margin*margin;   // 예전 Math.hypot(...)<=margin 과 같은 판정, 더 빠름
     };
-    const maskKey=[sw,sh,x0,x1,y0,y1,t.x.toFixed(2),t.y.toFixed(2),t.rx.toFixed(2),t.ry.toFixed(2),t.a.toFixed(4),state.paperMultiple||0].join(',');
+    const maskKey=[sw,sh,x0,x1,y0,y1,t.x.toFixed(2),t.y.toFixed(2),t.rx.toFixed(2),t.ry.toFixed(2),t.a.toFixed(4),missLimit()].join(',');
     if(state.scanMaskKey!==maskKey||!state.scanMask||state.scanMask.length!==total){
       state.scanMask=new Uint8Array(total);
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(insideScan(x,y))state.scanMask[y*sw+x]=1;

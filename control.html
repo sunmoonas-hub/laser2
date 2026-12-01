@@ -496,7 +496,9 @@
     s.classes={1:Math.round(num($('setC1').value,12)),2:Math.round(num($('setC2').value,10))};
     s.missLimit=Math.min(4,Math.max(1.2,Math.round(num($('setMiss').value,1.8)*10)/10));
     document.querySelectorAll('#setBody input').forEach(i=>{s.rounds[i.dataset.r][i.dataset.k]=Math.max(0,Math.round(num(i.value,0)))});
-    ref('settings').set(s).then(()=>$('setMsg').textContent='✔ 설정을 저장했어요.').catch(e=>$('setMsg').textContent='저장 실패: '+e.message);
+    // 0점 경계는 사로 배정 때 경기 정보(state)에 담겨 태블릿으로 간다. 배정한 뒤 설정을 바꿔도 반영되게, 사격 중이 아니면 지금 경기 정보에도 바로 넣는다.
+    const st=S.st,live=st&&(st.phase==='practice'||st.phase==='shooting');if(st&&!live&&st.missLimit!==s.missLimit)ref('state/missLimit').set(s.missLimit).catch(()=>{});
+    ref('settings').set(s).then(()=>$('setMsg').textContent='✔ 설정을 저장했어요.'+(live&&st.missLimit!==s.missLimit?' (0점 경계는 지금 사격이 끝난 뒤부터 적용)':'')).catch(e=>$('setMsg').textContent='저장 실패: '+e.message);
   };
   $('resetSetBtn').onclick=()=>{if(confirm('설정을 기본값으로 되돌릴까요?'))ref('settings').set(DEF).then(()=>$('setMsg').textContent='✔ 기본값으로 되돌렸어요.')};
 
