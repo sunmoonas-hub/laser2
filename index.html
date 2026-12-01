@@ -972,7 +972,10 @@
   // 발 시각은 바로 적고, 저장·화면 갱신은 장면 분석 사이 빈 시간으로 미룬다(바로 하면 다음 장면 분석이 밀릴 수 있음).
   // 0.25초 안에 여러 발이 오면 한 번만 저장한다.
   function lgOnShot(s){const r=lg.run;s.t=Math.max(0,lgNow()-r.startAt);r.lastT=s.t;
-    if(!lg.pushTimer)lg.pushTimer=setTimeout(()=>{lg.pushTimer=0;const go=()=>{lgPush();lgRender()};window.requestIdleCallback?requestIdleCallback(go,{timeout:400}):go()},250)}
+    // 예전 인식(화면 스레드에서 장면 분석)은 올리기를 0.25초 + 빈 시간(최대 0.4초)까지 미뤄 분석이 밀리지 않게 했다.
+    // 새 인식은 분석을 일꾼 스레드가 하므로 바로 올린다 → 전광판에 탄착이 0.25~0.65초 빨리 뜬다(프로젝터에서 '약간 늦음' 대책).
+    if(!lg.pushTimer){if(neActive()){lg.pushTimer=setTimeout(()=>{lg.pushTimer=0;lgPush();lgRender()},0);return}
+      lg.pushTimer=setTimeout(()=>{lg.pushTimer=0;const go=()=>{lgPush();lgRender()};window.requestIdleCallback?requestIdleCallback(go,{timeout:400}):go()},250)}}
   // 남은 시간 숫자가 바뀌는 순간(시작·종료 시각 기준 1초 경계) 바로 뒤에 다시 그린다. 예전처럼 0.2초마다 그리면
   // 태블릿마다 숫자가 바뀌는 순간과 제한 시간 종료 처리가 최대 0.2초씩 달랐다. 경계가 멀면 최대 0.2초마다 확인한다.
   function lgSched(){try{lgTick()}catch(e){console.warn(e)}const r=lg.run,st=lg.st,ref=r?r.endAt:(st&&st.endAt)||0;const rem=((ref-lgNow())%1000+1000)%1000;setTimeout(lgSched,Math.min(200,rem+4))}
