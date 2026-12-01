@@ -30,7 +30,7 @@
   .rankcol[hidden]{display:none}
   .rankcol h3{margin:0 0 1.2vh;font-size:3.2vh;font-weight:900;color:var(--cyan);text-align:center}
   .rlist{position:relative;flex:1;min-height:0}
-  .ritem{position:absolute;left:0;right:0;height:7.4vh;display:grid;grid-template-columns:5vh minmax(0,1fr) auto;align-items:center;gap:.8vw;background:var(--panel);border:.25vh solid var(--line);border-radius:1.2vh;padding:0 1vw;transition:top .6s ease}
+  .ritem{position:absolute;left:0;right:0;height:7.4vh;display:grid;grid-template-columns:5vh minmax(0,1fr) auto;align-items:center;gap:.8vw;background:var(--panel);border:.25vh solid var(--line);border-radius:1.2vh;padding:0 1vw;top:0;transition:transform .6s ease;will-change:transform}   /* 순위 이동은 transform으로(top을 바꾸면 TV가 0.6초 동안 매 장면 화면 배치를 다시 계산해 타이머가 최대 0.85초 늦었다) */
   .ritem .rn{font-size:3.4vh;font-weight:900;color:var(--gold);text-align:center}
   .ritem .rc{font-size:3.2vh;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ritem .rc small{display:block;font-size:1.7vh;color:var(--muted);font-weight:800}
@@ -112,7 +112,7 @@
   // 전광판 기록은 기기마다 따로 남긴다(clockinfo/boards/{기기}). 예전엔 clockinfo/board 하나라 노트북과 프로젝터가 서로 덮어써서
   // 프로젝터에서 2초 느릴 때 프로젝터 기록을 볼 수 없었다. ver로 TV가 옛 파일(캐시)을 쓰는지도 확인한다.
   // lag: 1초 경계 다시 그리기가 늦게 실행된 최대값(TV처럼 느린 기기에서 화면이 늦게 바뀌는지), late: 시작 순간 화면이 바뀐 지연.
-  const BV='20261201f',DIAG=/[?&]diag=1/.test(location.search);
+  const BV='20261201g',DIAG=/[?&]diag=1/.test(location.search);
   S.dev=(()=>{try{let d=localStorage.getItem('boardDev');if(!d){d='b'+Math.random().toString(36).slice(2,8);localStorage.setItem('boardDev',d)}return d}catch(_){return 'b'+Math.random().toString(36).slice(2,8)}})();
   S.lag=0;S.late=null;S.lastErr=null;
   const tmo=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);   // 응답이 안 와도 시계 맞추기가 멈추지 않게
@@ -182,7 +182,7 @@
     if(!show){if(!col.hidden){col.hidden=true;list.innerHTML=''}return}
     col.hidden=false;
     const lanes=st.lanes||{},dec=st.scoring!=='int',rl=st.rule||{};
-    const rows=Object.keys(lanes).map(l=>{const v=S.live[l]||{},mine=v.runId===st.runId,shots=mine?C.shotsOf(v):[];let sum=0;for(const s of shots)sum+=dec?(Number(s.sd!=null?s.sd:s.si)||0):(Number(s.si)||0);
+    const rows=Object.keys(lanes).map(l=>{const v=S.live[l]||{},mine=st.kind==='match'&&v.runId===st.runId,shots=mine?C.shotsOf(v):[];let sum=0;for(const s of shots)sum+=dec?(Number(s.sd!=null?s.sd:s.si)||0):(Number(s.si)||0);
       return{l,cls:lanes[l],sum:Math.round(sum*10)/10,n:shots.length,done:mine&&!!v.done}});
     rows.sort((a,b)=>b.sum-a.sum||a.n-b.n||a.l-b.l);
     const seen={};
@@ -191,10 +191,10 @@
     const topOf=i=>i*ROW_VH+(showCut&&i>=adv?CUT_GAP:0);   // 진출선 아래 줄들은 글씨가 들어갈 만큼 띄운다
     rows.forEach((r,i)=>{
       let el=list.querySelector(`[data-l="${r.l}"]`);
-      if(!el){el=document.createElement('div');el.className='ritem';el.dataset.l=r.l;el.style.top=topOf(i)+'vh';list.appendChild(el)}
+      if(!el){el=document.createElement('div');el.className='ritem';el.dataset.l=r.l;el.style.transform='translateY('+topOf(i)+'vh)';list.appendChild(el)}
       const html=`<span class="rn">${i+1}</span><span class="rc">${esc(st.grade+'-'+r.cls+'반')}<small>${r.l}사로 · ${r.n}/${rl.shots||'-'}발${r.done?' · 완료':''}</small></span><span class="rs">${dec?r.sum.toFixed(1):r.sum}</span>`;
       if(el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html}
-      el.style.top=topOf(i)+'vh';el.classList.toggle('fin',r.done);seen[r.l]=1;
+      const tf='translateY('+topOf(i)+'vh)';if(el.style.transform!==tf)el.style.transform=tf;el.classList.toggle('fin',r.done);seen[r.l]=1;
     });
     list.querySelectorAll('.ritem').forEach(el=>{if(!seen[el.dataset.l])el.remove()});
     let cut=list.querySelector('.rcut');
@@ -204,7 +204,9 @@
 
   function render(){
     const st=S.st;
-    const showRank=!!(st&&st.grade&&st.kind==='match'&&(st.phase==='shooting'||st.phase==='done')&&st.startAt);
+    // 실시간 순위 칸은 사로를 배정한 순간(준비)부터 띄워 둔다. 예전엔 시작을 누를 때 순위 칸이 새로 나오며 타이머가 왼쪽으로
+    // 밀려 화면 전체를 다시 배치했고, 프로젝터 TV에서 그 순간 3-2-1이 늦게 보였다. 결과 발표 화면에서만 숨긴다.
+    const showRank=!!(st&&st.grade&&st.lanes&&Object.keys(st.lanes).length&&st.phase!=='reveal');
     renderRank(st,showRank);
     if(!st||!st.grade){$('game').textContent='';put('<div class="center"><div class="msg">LASER MATCH 리그<small>경기 준비 중</small></div></div>');return}
     const heat=st.so?' 슛오프':st.round===1?' '+st.heat+'조':'';
