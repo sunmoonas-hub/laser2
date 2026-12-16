@@ -923,7 +923,7 @@
   function lgInit(){
     if(!fb.ready||!LANE_FIXED||lg.ref)return;   // 리그는 사로가 고정된 태블릿(?lane=N)에서만 동작
     lg.ref=fb.db.ref(LG_ROOT+'/live/'+LANE_FIXED);
-    fb.db.ref('.info/connected').on('value',s=>{if(s.val()===true){lg.ref.onDisconnect().update({online:false});lgPush()}});
+    fb.db.ref('.info/connected').on('value',s=>{if(s.val()===true){lg.ref.onDisconnect().update({online:false});lgPush();lgSendFinal()}});
     fb.db.ref(LG_ROOT+'/state').on('value',s=>lgOnState(s.val()));
     // 컨트롤 타워의 [0점 추가]: 화면 밖으로 완전히 빗나가 인식되지 않은 발을 0점으로 채운다. 접속 전에 쌓인 요청은 과거 것이라 무시.
     const addsRef=fb.db.ref(LG_ROOT+'/cmds/'+LANE_FIXED+'/adds');
@@ -991,7 +991,22 @@
     clearCountdown();showEndBanner();lockCamera(false);state.running=false;els.livePill.textContent='● COMPLETE';
     els.guide.textContent=timeUp?'제한 시간 종료':'사격 완료';setStatus('리그 경기 완료','#b7ff3c');document.body.classList.remove('match-live');setTimeout(resize,60);
     lgRender();lgPush();
-    fb.db.ref(`${LG_ROOT}/runs/${r.runId}/${LANE_FIXED}`).set(lgPayload()).catch(err=>toast('📡 리그 기록 저장 실패: '+((err&&err.message)||err)));
+    const p=lgPayload();p.at=null;const q=lgPend();q[r.runId]=p;lgPendSave(q);
+    lgSendFinal();
+  }
+  // 최종 기록은 서버가 받았다고 답할 때까지 기기에 보관한다(2026-12-16 정전으로 와이파이가 끊겨 B조 기록이 통째로 사라짐).
+  // 연결이 돌아오거나 태블릿을 새로 열면 다시 보낸다. 컨트롤 타워가 끊기기 전 실시간 기록으로 임시 저장해 둔 값(recovered)도 이걸로 바뀐다.
+  // 경기ID마다 따로 보관(보내기 전에 다음 경기가 끝나도 앞 기록이 지워지지 않게). 서버가 받으면 그 경기만 지운다.
+  function lgPendKey(){return 'lgFinal:'+LG_ROOT+':'+LANE_FIXED}
+  function lgPend(){try{return JSON.parse(localStorage.getItem(lgPendKey())||'{}')||{}}catch(e){return{}}}
+  function lgPendSave(q){try{Object.keys(q).length?localStorage.setItem(lgPendKey(),JSON.stringify(q)):localStorage.removeItem(lgPendKey())}catch(e){}}
+  function lgSendFinal(){
+    if(!fb.ready||!LANE_FIXED)return;const q=lgPend();lg.sending=lg.sending||{};
+    Object.keys(q).forEach(id=>{if(lg.sending[id])return;lg.sending[id]=1;
+      fb.db.ref(`${LG_ROOT}/runs/${id}/${LANE_FIXED}`).set(Object.assign({},q[id],{at:firebase.database.ServerValue.TIMESTAMP}))
+        .then(()=>{const c=lgPend();delete c[id];lgPendSave(c)})
+        .catch(err=>toast('📡 리그 기록 저장 실패(연결되면 다시 보내요): '+((err&&err.message)||err)))
+        .then(()=>{delete lg.sending[id]})});
   }
   function lgAbort(msg){const r=lg.run;if(r)r.done=true,r.aborted=true;reset();document.body.classList.remove('lg-on');lgRender();lgPush();if(msg)toast('📡 '+msg)}
   function lgShots(){return state.shots.map(s=>({si:s.score,sd:s.sd==null?s.score:s.sd,t:s.t||0}))}

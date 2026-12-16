@@ -297,7 +297,18 @@
   // 시간이 다 됐거나 배정된 사로가 모두 끝나면 다음 단계로. 컨트롤 타워가 두 대 열려 있어도 한 번만 바뀌도록 트랜잭션으로 쓴다.
   // 본사격이 끝나면(done) 이 조의 공식 기록으로 이 경기ID를 남긴다. 같은 조를 다시 쏘면 마지막 경기가 공식 기록이 된다.
   function advance(from,to,runId){ref('state').transaction(s=>s&&s.phase===from&&s.runId===runId?Object.assign(s,{phase:to,at:Date.now()}):undefined)
-    .then(res=>{if(res&&res.committed&&to==='done'){const s=res.snapshot.val();(s.so?ref(`shootoff/${s.grade}/${s.round}`).push({runId:s.runId,lanes:norm(s.lanes),label:s.soLabel||'',scoring:s.scoring||'dec',at:TS()}):saveHeatResult(s)).then(()=>setTimeout(renderResults,2500))}}).catch(()=>{})}
+    .then(res=>{if(res&&res.committed&&to==='done'){const s=res.snapshot.val();(s.so?ref(`shootoff/${s.grade}/${s.round}`).push({runId:s.runId,lanes:norm(s.lanes),label:s.soLabel||'',scoring:s.scoring||'dec',at:TS()}):saveHeatResult(s)).then(()=>setTimeout(renderResults,2500));setTimeout(()=>rescueRuns(s.runId,s.lanes),8000)}}).catch(()=>{})}
+  function liveRec(lane,runId){const v=S.live[lane];if(!v||v.runId!==runId)return null;return v.done?v:Object.assign({},v,{done:true,timeUp:true,finishMs:null,recovered:true})}
+  // 경기가 끝나고 8초 뒤, 최종 기록이 안 들어온 사로는 실시간 기록(끊기기 직전까지)을 임시로 남긴다(recovered).
+  // 다음 조가 시작되면 실시간 기록이 덮여 사라지기 때문. 태블릿이 다시 연결되면 보관해 둔 진짜 최종 기록으로 덮어쓴다.
+  function rescueRuns(runId,lanes){
+    const ls=Object.keys(norm(lanes));if(!runId||!ls.length)return;
+    Promise.all(ls.map(l=>ref(`runs/${runId}/${l}`).transaction(cur=>{if(cur)return;const v=liveRec(l,runId);return v?Object.assign({},v,{online:null,at:Date.now()}):undefined})
+      .then(res=>res.committed?'saved':(res.snapshot.exists()?'ok':'none')).catch(()=>'none').then(k=>[l,k])))
+      .then(list=>{const sv=list.filter(x=>x[1]==='saved').map(x=>x[0]+'사로'),no=list.filter(x=>x[1]==='none').map(x=>x[0]+'사로');
+        if(sv.length||no.length)$('runMsg').textContent='⚠ 태블릿 최종 기록이 안 들어왔어요: '+[sv.length?sv.join('·')+'는 끊기기 전 실시간 기록으로 임시 저장(시간 초과 처리)':'',no.length?no.join('·')+'는 기록 없음(0점)':''].filter(Boolean).join(', ')+'. 태블릿이 다시 연결되면 자동으로 진짜 기록으로 바뀝니다.';
+        renderResults()});
+  }
   function saveHeatResult(s){return ref(`results/${s.grade}/${s.round}/${s.heat}`).set({runId:s.runId,lanes:norm(s.lanes),rule:s.rule,cfg:{scoring:s.scoring||'dec',bonus:Number(s.bonus)||0},at:TS()})}
 
   /* ===== ⑤ 라운드 결과 · 발표 ===== */
@@ -310,7 +321,7 @@
       const x=res[h];if(!x||!x.runId)continue;cfg=cfg||x.cfg;if(adv==null)adv=x.rule.advance;shots=x.rule.shots;
       const runs=norm((await ref('runs/'+x.runId).once('value')).val());
       for(const [lane,cls] of Object.entries(norm(x.lanes))){
-        let d=runs[lane];if(!d&&S.live[lane]&&S.live[lane].runId===x.runId&&S.live[lane].done)d=S.live[lane];   // 기록 저장이 늦으면 실시간 값으로
+        const d=runs[lane]||liveRec(lane,x.runId);   // 태블릿 최종 기록이 없으면 실시간 값으로. 끝나기 전에 끊겼으면(done 아님) 거기까지 쏜 발만, 시간 초과(보너스 없음)
         rows.push(Object.assign({cls:Number(cls),heat:h,lane:Number(lane)},LeagueCalc.laneResult(d,x.rule,x.cfg)));
       }
     }
@@ -319,7 +330,7 @@
     const sos=norm((await ref(`shootoff/${g}/${r}`).once('value')).val());
     for(const k of Object.keys(sos).sort()){const so=sos[k];if(!so||!so.runId)continue;const runs=norm((await ref('runs/'+so.runId).once('value')).val());
       for(const [lane,cls] of Object.entries(norm(so.lanes))){const row=rows.find(x=>x.cls===Number(cls));if(!row)continue;
-        let d=runs[lane];if(!d&&S.live[lane]&&S.live[lane].runId===so.runId&&S.live[lane].done)d=S.live[lane];
+        const d=runs[lane]||liveRec(lane,so.runId);
         const sh=LeagueCalc.shotsOf(d)[0];const v=sh?(cfg.scoring==='int'?Number(sh.si)||0:Number(sh.sd!=null?sh.sd:sh.si)||0):0;
         (row.so=row.so||{})[k]=v;(row.soList=row.soList||[]).push(cfg.scoring==='int'?String(v):v.toFixed(1))}}
     LeagueCalc.rank(rows,cfg);
@@ -342,6 +353,7 @@
     if(R.heats.length<R.need)notes.push(`⏳ ${R.need}개 조 중 ${R.heats.length}개 조 기록만 있어요(${R.heats.join('·')}조). 나머지 조가 끝나야 최종 순위입니다.`);
     if(R.rows.some(x=>x.tie))notes.push('⚠ 동점이 있어요 - 학급 대표 1발 슛오프로 정해 주세요.'+(R.cutTie?' (진출선에 걸린 동점!)':''));
     if(R.rows.some(x=>x.missing))notes.push('⚠ 기록이 없는 학급이 있어요(태블릿 문제). 재경기를 검토하세요.');
+    if(R.rows.some(x=>x.recovered))notes.push('⚠ '+R.rows.filter(x=>x.recovered).map(x=>clsName(g,x.cls)).join('·')+'은 태블릿 최종 기록이 없어 끊기기 전 실시간 기록으로 계산했어요(시간 초과 처리). 태블릿을 다시 연결하면 바뀝니다.');
     $('resNote').textContent=notes.join(' ');
     renderSoBox(R);
     $('resBody').innerHTML=R.rows.map(x=>`<tr${x.advanced?' style="color:var(--lime)"':''}><td><b>${x.rank}</b>${x.tie?' ⚠':''}${x.soList?`<div class="small" style="color:var(--gold)">슛오프 ${x.soList.join('·')}</div>`:''}</td><td><b>${esc(clsName(g,x.cls))}</b></td><td class="small">${x.heat}·${x.lane}</td><td class="small">${x.n}/${R.shots}</td><td>${F(x.shoot,dec)}</td><td class="small">${x.finishSec!=null?x.finishSec+'초':(x.timeUp?'시간 초과':'-')}</td><td>${F2(x.bonus)}</td><td><b>${F2(x.final)}</b></td><td class="small">${R.adv?(x.advanced?'진출':x.rank+'위 확정'):'최종 '+x.rank+'위'}</td></tr>`).join('');
@@ -412,6 +424,9 @@
     let R;try{R=await computeRound(st.grade,st.round)}catch(e){$('runMsg').textContent='계산 실패: '+e.message;return}
     if(!R.rows.length){$('runMsg').textContent='⚠ 발표할 기록이 없어요.';return}
     if(R.heats.length<R.need&&!confirm(`${R.need}개 조 중 ${R.heats.length}개 조 기록만 있어요. 그래도 발표할까요?`))return;
+    const lost=R.rows.filter(x=>x.recovered||x.missing);
+    if(lost.length&&!confirm(`태블릿 최종 기록이 없는 학급이 있어요: ${lost.map(x=>clsName(st.grade,x.cls)+(x.missing?'(기록 없음, 0점)':'(끊기기 전까지 '+x.n+'발, 시간 초과)')).join(', ')}
+태블릿을 다시 연결하면 진짜 기록이 들어옵니다. 그래도 지금 발표할까요?`))return;
     if(R.rows.some(x=>x.tie)&&!confirm('동점 학급이 있어요(슛오프 필요). 그래도 지금 순위로 발표할까요?'))return;
     const rows=R.rows.map(x=>({cls:x.cls,heat:x.heat,lane:x.lane,n:x.n,shoot:x.shoot,finishSec:x.finishSec,bonus:x.bonus,final:x.final,rank:x.rank,tie:!!x.tie,advanced:!!x.advanced,complete:!!x.complete,timeUp:!!x.timeUp}));
     ref(`reveal/${st.grade}/${st.round}`).set({grade:st.grade,round:st.round,rows,adv:R.adv,shots:R.shots,scoring:R.cfg.scoring,at:TS()})
