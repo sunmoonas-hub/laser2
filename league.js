@@ -20,7 +20,7 @@
     for (const s of shots) { shoot += shotVal(s, dec); const i = Number(s.si) || 0; if (i === 10) tens++; else if (i === 9) nines++; }
     shoot = Math.round(shoot * 10) / 10;
     const complete = !!d && shots.length >= rule.shots && !d.timeUp && d.finishMs != null;
-    const finishSec = complete ? Math.round(Number(d.finishMs) / 100) / 10 : null;   // 0.1초 단위
+    const finishSec = complete ? Math.floor(Number(d.finishMs) / 1000) : null;   // 1초 단위(버림): 보너스 = 화면 타이머에 남아 있던 초 × 0.1 (2026-12-16 결정, 예전 0.1초 단위)
     const bonus = complete ? Math.round(Math.max(0, rule.limit - finishSec) * cfg.bonus * 100) / 100 : 0;
     return { n: shots.length, shoot, tens, nines, complete, timeUp: !!(d && d.timeUp), finishSec, bonus, final: Math.round((shoot + bonus) * 100) / 100, missing: !d };
   }

@@ -1036,7 +1036,7 @@
       // 작은 표시(대기·보정 필요)
       let cls2='',clk,t2;
       if(r&&r.failed){cls2='warn';clk='보정 필요';t2='표적 보정 후 컨트롤 타워에 알려 주세요'}
-      else if(r&&r.done&&!r.aborted){cls2='done';clk=r.timeUp?'시간 종료':(r.finishMs/1000).toFixed(1)+'초';t2=`${n}/${rl.shots}발 · ${sumTxt}점`}
+      else if(r&&r.done&&!r.aborted){cls2='done';clk=r.timeUp?'시간 종료':Math.floor(r.finishMs/1000)+'초';t2=`${n}/${rl.shots}발 · ${sumTxt}점`}
       else{const ok=!!(state.center&&state.radius);clk=ok?'대기':'보정 필요';cls2=ok?'':'warn';t2=ok?'컨트롤 타워 신호를 기다리는 중':'카메라 시작 → 표적 자동 보정을 해 주세요'}
       if(h.hidden)h.hidden=false;lgCls(h,'lg-hud '+cls2);lgTxt('lgT1',title);lgTxt('lgClk',clk);lgTxt('lgT2',t2);
       return;
@@ -1046,7 +1046,7 @@
     let changed=lgTxt('lgBTitle',title);
     changed=lgTxt('lgBLabel',r.kind==='practice'?'연습':(r.done?(r.timeUp?'시간 종료':'사격 완료'):(pre?'준비':'본사격')))||changed;
     const ck=document.getElementById('lgBClock');
-    changed=lgTxt('lgBClock',r.done?(r.timeUp?'0:00':(r.finishMs/1000).toFixed(1)+'초'):lgFmt(left))||changed;
+    changed=lgTxt('lgBClock',r.done?(r.timeUp?'0:00':Math.floor(r.finishMs/1000)+'초'):lgFmt(left))||changed;
     const urgent=live&&!pre&&left<=10000;if(ck.classList.contains('urgent')!==urgent)ck.classList.toggle('urgent',urgent);   // 마지막 10초는 빨간색
     changed=lgTxt('lgBSub',r.kind==='practice'?`${n}발`:(r.done?`${sumTxt}점`:`사수 ${Math.min(team,Math.floor(n/per)+1)} / ${team}`))||changed;
     changed=lgTxt('lgBSub2',r.kind==='practice'?'점수에 들어가지 않아요':`${n} / ${rl.shots}발`+(r.done?'':` · ${sumTxt}점`))||changed;

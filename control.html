@@ -344,7 +344,7 @@
     if(R.rows.some(x=>x.missing))notes.push('⚠ 기록이 없는 학급이 있어요(태블릿 문제). 재경기를 검토하세요.');
     $('resNote').textContent=notes.join(' ');
     renderSoBox(R);
-    $('resBody').innerHTML=R.rows.map(x=>`<tr${x.advanced?' style="color:var(--lime)"':''}><td><b>${x.rank}</b>${x.tie?' ⚠':''}${x.soList?`<div class="small" style="color:var(--gold)">슛오프 ${x.soList.join('·')}</div>`:''}</td><td><b>${esc(clsName(g,x.cls))}</b></td><td class="small">${x.heat}·${x.lane}</td><td class="small">${x.n}/${R.shots}</td><td>${F(x.shoot,dec)}</td><td class="small">${x.finishSec!=null?x.finishSec.toFixed(1)+'초':(x.timeUp?'시간 초과':'-')}</td><td>${F2(x.bonus)}</td><td><b>${F2(x.final)}</b></td><td class="small">${R.adv?(x.advanced?'진출':x.rank+'위 확정'):'최종 '+x.rank+'위'}</td></tr>`).join('');
+    $('resBody').innerHTML=R.rows.map(x=>`<tr${x.advanced?' style="color:var(--lime)"':''}><td><b>${x.rank}</b>${x.tie?' ⚠':''}${x.soList?`<div class="small" style="color:var(--gold)">슛오프 ${x.soList.join('·')}</div>`:''}</td><td><b>${esc(clsName(g,x.cls))}</b></td><td class="small">${x.heat}·${x.lane}</td><td class="small">${x.n}/${R.shots}</td><td>${F(x.shoot,dec)}</td><td class="small">${x.finishSec!=null?x.finishSec+'초':(x.timeUp?'시간 초과':'-')}</td><td>${F2(x.bonus)}</td><td><b>${F2(x.final)}</b></td><td class="small">${R.adv?(x.advanced?'진출':x.rank+'위 확정'):'최종 '+x.rank+'위'}</td></tr>`).join('');
   }
   $('resRefreshBtn').onclick=renderResults;
 
@@ -393,7 +393,7 @@
     const R=S.lastRes;if(!R||!R.rows||!R.rows.length){$('resNote').textContent='내려받을 결과가 없어요.';return}
     const dec=R.cfg.scoring!=='int',q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
     const lines=[['순위','학급','조','사로','발수','사격 점수','완료 시간(초)','보너스','최종 점수','슛오프','결과'].map(q).join(',')];
-    R.rows.forEach(x=>lines.push([x.rank+(x.tie?' (동점)':''),clsName(R.g,x.cls),x.heat,x.lane,x.n+'/'+R.shots,dec?x.shoot.toFixed(1):x.shoot,x.finishSec!=null?x.finishSec.toFixed(1):(x.timeUp?'시간 초과':''),x.bonus,x.final,(x.soList||[]).join(' / '),R.adv?(x.advanced?'진출':'탈락'):'최종 '+x.rank+'위'].map(q).join(',')));
+    R.rows.forEach(x=>lines.push([x.rank+(x.tie?' (동점)':''),clsName(R.g,x.cls),x.heat,x.lane,x.n+'/'+R.shots,dec?x.shoot.toFixed(1):x.shoot,x.finishSec!=null?x.finishSec:(x.timeUp?'시간 초과':''),x.bonus,x.final,(x.soList||[]).join(' / '),R.adv?(x.advanced?'진출':'탈락'):'최종 '+x.rank+'위'].map(q).join(',')));
     const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
     a.href=URL.createObjectURL(blob);a.download=`리그_${R.g}학년_${R.r}라운드_결과.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
   };
@@ -474,7 +474,7 @@
         <div class="cls">${c?esc(clsName(st.grade,c)):'—'}</div>
         ${c?`<div class="sc">${st.scoring==='int'?sc:sc.toFixed(1)}<span class="small muted"> 점</span></div>
         <div class="small muted">${n}/${st.rule?st.rule.shots:'-'}발 · 사수 ${n?shooter:'-'}/${st.teamSize||15}</div>
-        <div>${mine&&v.done?`<span class="tag done">완료 ${(Number(v.finishMs)/1000||0).toFixed(1)}초</span>`:`<span class="tag">${mine?'사격 중':'대기'}</span>`}</div>
+        <div>${mine&&v.done?`<span class="tag done">완료 ${Math.floor(Number(v.finishMs)/1000||0)}초</span>`:`<span class="tag">${mine?'사격 중':'대기'}</span>`}</div>
         <button class="sm danger" data-zero="${l}" ${st.phase==='shooting'?'':'disabled'}>0점 추가 (완전히 빗나감)</button>`:''}
       </div>`}).join('');
   }
