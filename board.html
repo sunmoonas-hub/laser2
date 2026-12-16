@@ -90,12 +90,12 @@
   .rank2 .row.hid{color:var(--dim);border-style:dashed}.rank2 .row.hid .rk,.rank2 .row.hid .fin{color:var(--dim)}
   .rank2 .row.adv{border-color:var(--lime);background:#11301f}
   .rank2 .row.new{animation:pop .7s ease-out}
-  .rank2.one{grid-template-columns:1fr}.rank2.one .col{display:flex;flex-direction:column;gap:.9vh;width:min(100%,60vw);margin:0 auto}
-  .rank2.one .row{height:9vh;flex:none}.rank2.one .row,.rank2.one .lb{grid-template-columns:repeat(5,1fr);column-gap:0;padding:0 1vw}   /* 1열은 다섯 칸 폭을 똑같이(학급 칸만 남는 폭을 다 가져가 간격이 들쭉날쭉해 보였다) */
-  .rank2.one .op,.rank2.one .lb span:empty{display:none}   /* +·=는 칸 경계 한가운데에 그린다(별도 칸이면 점수 쪽 간격만 넓어졌다) */
-  .rank2.one .bo,.rank2.one .fin{position:relative}
-  .rank2.one .row:not(.hid) .bo::before,.rank2.one .row:not(.hid) .fin::before{position:absolute;left:0;top:50%;transform:translate(-50%,-50%);font-size:3vh;color:var(--muted)}
-  .rank2.one .row:not(.hid) .bo::before{content:"+";transform:translate(calc(-50% + 1.3vh),-50%)}.rank2.one .row:not(.hid) .fin::before{content:"=";transform:translate(calc(-50% - 1.95vh),-50%)}   /* 칸 경계는 숫자 사이 한가운데가 아니다(사격 점수가 보너스보다, 총점이 보너스보다 넓다). 1080p에서 양쪽 빈칸을 재서 맞춤: + 41|67→54|54, = 67|28→48|48 */
+  .rank2.one{grid-template-columns:1fr}.rank2.one .col{display:flex;flex-direction:column;gap:.9vh;width:60vw;margin:0 auto;--G:calc((60vw - .5vh - 59.6vh) / 6)}
+  .rank2.one .row{height:9vh;flex:none}.rank2.one .row,.rank2.one .lb{grid-template-columns:7.4vh 16.8vh 12.6vh 7.4vh 15.4vh;justify-content:space-evenly;column-gap:0;padding:0}.rank2.one .lb{border:.25vh solid transparent}   /* 1열 여백 고르게: 칸 폭 = 그 칸의 가장 넓은 글자(1080p에서 잰 값: 순위 '7위' 7.4, 학급 '1-12반' 16.7, 사격 12.6, 보너스 한 자리 '8.8' 7.4, 총점 15.3vh. 두 자리 보너스·'(시간 초과)'는 양쪽으로 고르게 넘친다), 남는 폭은 왼쪽 끝·칸 사이 4곳·오른쪽 끝 6곳에 똑같이(--G) */
+  .rank2.one .op,.rank2.one .lb span:empty{display:none}   /* +·=는 따로 칸을 두지 않는다(따로 두면 점수 쪽 간격만 넓어졌다) */
+  .rank2.one .bo,.rank2.one .fin{position:relative}.rank2.one .bo{display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .rank2.one .row:not(.hid) .bo::before,.rank2.one .row:not(.hid) .fin::before{position:absolute;left:calc(var(--G) / -2);top:50%;transform:translate(-50%,-50%);font-size:3vh;color:var(--muted)}
+  .rank2.one .row:not(.hid) .bo::before{content:"+"}.rank2.one .row:not(.hid) .fin::before{content:"="}   /* +·=는 칸 사이 간격(--G)의 한가운데 */
   .cut{text-align:center;font-size:2.2vh;font-weight:900;color:var(--lime);border-top:.35vh dashed var(--lime);padding-top:.4vh}
 </style>
 <script src="config.js"></script>
