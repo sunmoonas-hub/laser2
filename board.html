@@ -90,11 +90,22 @@
   .rank2 .row.hid{color:var(--dim);border-style:dashed}.rank2 .row.hid .rk,.rank2 .row.hid .fin{color:var(--dim)}
   .rank2 .row.adv{border-color:var(--lime);background:#11301f}
   .rank2 .row.new{animation:pop .7s ease-out}
-  .rank2.one{grid-template-columns:1fr}.rank2.one .col{display:flex;flex-direction:column;gap:.9vh;width:60vw;margin:0 auto;--G:calc((60vw - .5vh - 59.6vh) / 6)}
-  .rank2.one .row{height:9vh;flex:none}.rank2.one .row,.rank2.one .lb{grid-template-columns:7.4vh 16.8vh 12.6vh 7.4vh 15.4vh;justify-content:space-evenly;column-gap:0;padding:0}.rank2.one .lb{border:.25vh solid transparent}   /* 1열 여백 고르게: 칸 폭 = 그 칸의 가장 넓은 글자(1080p에서 잰 값: 순위 '7위' 7.4, 학급 '1-12반' 16.7, 사격 12.6, 보너스 한 자리 '8.8' 7.4, 총점 15.3vh. 두 자리 보너스·'(시간 초과)'는 양쪽으로 고르게 넘친다), 남는 폭은 왼쪽 끝·칸 사이 4곳·오른쪽 끝 6곳에 똑같이(--G) */
+  /* 최종 순위 메달(CSS로 그림: 이모지는 TV 브라우저에서 네모로 나올 수 있다) */
+  .md{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;width:1.5em;height:1.5em;border-radius:50%;font-style:normal;font-size:.9em;color:#3a2600;box-shadow:inset 0 0 0 .12em #ffffff55,0 .1em .3em #0008;vertical-align:middle}
+  .md::before{content:'';position:absolute;z-index:-1;top:-.42em;left:50%;width:1em;height:.62em;transform:translateX(-50%);background:linear-gradient(90deg,#c0392b 50%,#1f4e9c 50%);clip-path:polygon(0 0,100% 0,78% 100%,22% 100%)}
+  .md.m1{background:radial-gradient(circle at 35% 30%,#fff7c8,#f5c542 45%,#a87a06)}
+  .md.m2{background:radial-gradient(circle at 35% 30%,#ffffff,#c9ced6 45%,#7f8894);color:#22262c}
+  .md.m3{background:radial-gradient(circle at 35% 30%,#ffe2c4,#d48a4a 45%,#7c3f14);color:#2a1406}
+  .rank2 .row.g1{border-color:#f5c542;background:#2a230e}.rank2 .row.g2{border-color:#c9ced6;background:#1d232d}.rank2 .row.g3{border-color:#d48a4a;background:#281b12}
+  /* 1열(2~4라운드). 3·4라운드만(.fill): 줄이 화면 높이를 채우고, 학급 수가 줄면 글자·칸을 --k배(5학급 1.4, 3학급 1.8 - render에서 정함, 2라운드는 1).
+     아래 여백 5vh(+화면 여백 1.6vh) = 제목 글자 위 여백(1080p에서 잰 6.6vh)과 같게. 표 너비 --W는 글자 폭 합 + 여백 48vh(가로 94vw까지) */
+  .rank2.one{grid-template-columns:1fr}.rank2.one.fill{padding-bottom:5vh}
+  .rank2.one .col{display:flex;flex-direction:column;gap:.9vh;--W:60vw;width:var(--W);margin:0 auto;--G:calc((var(--W) - .5vh - 59.6vh * var(--k)) / 6)}.rank2.one.fill .col{--W:min(94vw,calc(59.6vh * var(--k) + 48vh))}
+  .rank2.one .row{height:9vh;flex:none}.rank2.one.fill .row{flex:1;height:auto;min-height:0}.rank2.one .row,.rank2.one .lb{grid-template-columns:calc(7.4vh * var(--k)) calc(16.8vh * var(--k)) calc(12.6vh * var(--k)) calc(7.4vh * var(--k)) calc(15.4vh * var(--k));justify-content:space-evenly;column-gap:0;padding:0}.rank2.one .lb{border:.25vh solid transparent;font-size:calc(1.9vh * var(--k))}   /* 1열 여백 고르게: 칸 폭 = 그 칸의 가장 넓은 글자(1080p에서 잰 값: 순위 '7위' 7.4, 학급 '1-12반' 16.7, 사격 12.6, 보너스 한 자리 '8.8' 7.4, 총점 15.3vh), 남는 폭은 왼쪽 끝·칸 사이 4곳·오른쪽 끝 6곳에 똑같이(--G) */
+  .rank2.one .rk{font-size:calc(4.4vh * var(--k))}.rank2.one .cl{font-size:calc(5vh * var(--k))}.rank2.one .sh,.rank2.one .bo{font-size:calc(4.6vh * var(--k))}.rank2.one .bo small{font-size:calc(1.9vh * var(--k))}.rank2.one .fin{font-size:calc(5.6vh * var(--k))}
   .rank2.one .op,.rank2.one .lb span:empty{display:none}   /* +·=는 따로 칸을 두지 않는다(따로 두면 점수 쪽 간격만 넓어졌다) */
   .rank2.one .bo,.rank2.one .fin{position:relative}.rank2.one .bo{display:flex;flex-direction:column;align-items:center;justify-content:center}
-  .rank2.one .row:not(.hid) .bo::before,.rank2.one .row:not(.hid) .fin::before{position:absolute;left:calc(var(--G) / -2);top:50%;transform:translate(-50%,-50%);font-size:3vh;color:var(--muted)}
+  .rank2.one .row:not(.hid) .bo::before,.rank2.one .row:not(.hid) .fin::before{position:absolute;left:calc(var(--G) / -2);top:50%;transform:translate(-50%,-50%);font-size:calc(3vh * var(--k));color:var(--muted)}
   .rank2.one .row:not(.hid) .bo::before{content:"+"}.rank2.one .row:not(.hid) .fin::before{content:"="}   /* +·=는 칸 사이 간격(--G)의 한가운데 */
   .cut{text-align:center;font-size:2.2vh;font-weight:900;color:var(--lime);border-top:.35vh dashed var(--lime);padding-top:.4vh}
 </style>
@@ -273,11 +284,15 @@
     {
       const cell=(x,i)=>{if(i<N-k)return `<div class="row hid"><span class="rk">${x.rank}위</span><span class="cl">?</span><span class="sh"></span><span class="op"></span><span class="bo"></span><span class="op"></span><span class="fin">?</span></div>`;
         const tm=x.finishSec!=null?x.finishSec+'초':(x.timeUp?'시간 초과':'-');
-        return `<div class="row${allShown&&x.advanced?' adv':''}${i===justShown?' new':''}"><span class="rk">${x.rank}위${x.tie?'*':''}</span><span class="cl">${esc(R.grade+'-'+x.cls+'반')}</span><span class="sh">${F(x.shoot,dec)}</span><span class="op">+</span><span class="bo">${F2(x.bonus)}<small>(${tm})</small></span><span class="op">=</span><span class="fin">${F2(x.final)}</span></div>`};
+        const md=!adv&&x.rank<=3?x.rank:0;
+        return `<div class="row${allShown&&x.advanced?' adv':''}${md?' g'+md:''}${i===justShown?' new':''}"><span class="rk">${md?`<i class="md m${md}">${md}</i>`:x.rank+'위'}${x.tie?'*':''}</span><span class="cl">${esc(R.grade+'-'+x.cls+'반')}</span><span class="sh">${F(x.shoot,dec)}</span><span class="op">+</span><span class="bo">${F2(x.bonus)}<small>(${tm})</small></span><span class="op">=</span><span class="fin">${F2(x.final)}</span></div>`};
       const lb='<div class="lb"><span>순위</span><span>학급</span><span>사격 점수</span><span></span><span>보너스</span><span></span><span>총점</span></div>';
       if(!(N>=8&&adv>0&&adv<N)){   // 1열(7학급 이하): 2열과 같은 글자 크기, 진출선 아래는 나머지
-        let h='';rows.forEach((x,i)=>{if(allShown&&adv&&i===adv)h+=`<div class="cut">▲ 진출 (상위 ${adv}개 학급)</div>`;h+=cell(x,i)});
-        put(html+`<div class="rank2 one"><div class="col">${lb}${h}</div></div>`);return;
+        const fill=R.round>=3;   // 3·4라운드만 높이 채우기(2라운드는 줄 높이 9vh 그대로)
+        // 높이 채우기에선 진출선 자리를 처음부터 잡아 둔다(마지막 공개 때 줄 높이가 줄며 화면이 움찔했다)
+        let h='';rows.forEach((x,i)=>{if(adv&&i===adv)h+=(allShown||fill)?`<div class="cut"${allShown?'':' style="visibility:hidden"'}>▲ 진출 (상위 ${adv}개 학급)</div>`:'';h+=cell(x,i)});
+        const kk=!fill?1:N>=6?1.15:N===5?1.4:N===4?1.6:1.8;   // 3·4라운드: 학급이 줄수록 크게(가로 폭이 허락하는 만큼)
+        put(html+`<div class="rank2 one${fill?' fill':''}" style="--k:${kk}"><div class="col">${lb}${h}</div></div>`);return;
       }
       // 2열(1라운드, 8학급 이상): 왼쪽 1~adv위(진출), 오른쪽 나머지. 두 열 모두 adv칸으로 맞춰 줄 높이를 같게 한다
       const tr=`grid-template-rows:auto auto repeat(${adv},minmax(0,1fr))`,L=rows.slice(0,adv).map((x,i)=>cell(x,i)).join(''),Rt=rows.slice(adv).map((x,j)=>cell(x,adv+j)).join('');
