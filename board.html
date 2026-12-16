@@ -91,7 +91,11 @@
   .rank2 .row.adv{border-color:var(--lime);background:#11301f}
   .rank2 .row.new{animation:pop .7s ease-out}
   .rank2.one{grid-template-columns:1fr}.rank2.one .col{display:flex;flex-direction:column;gap:.9vh;width:min(100%,60vw);margin:0 auto}
-  .rank2.one .row{height:9vh;flex:none}
+  .rank2.one .row{height:9vh;flex:none}.rank2.one .row,.rank2.one .lb{grid-template-columns:repeat(5,1fr);column-gap:0;padding:0 1vw}   /* 1열은 다섯 칸 폭을 똑같이(학급 칸만 남는 폭을 다 가져가 간격이 들쭉날쭉해 보였다) */
+  .rank2.one .op,.rank2.one .lb span:empty{display:none}   /* +·=는 칸 경계 한가운데에 그린다(별도 칸이면 점수 쪽 간격만 넓어졌다) */
+  .rank2.one .bo,.rank2.one .fin{position:relative}
+  .rank2.one .row:not(.hid) .bo::before,.rank2.one .row:not(.hid) .fin::before{position:absolute;left:0;top:50%;transform:translate(-50%,-50%);font-size:3vh;color:var(--muted)}
+  .rank2.one .row:not(.hid) .bo::before{content:"+"}.rank2.one .row:not(.hid) .fin::before{content:"="}
   .cut{text-align:center;font-size:2.2vh;font-weight:900;color:var(--lime);border-top:.35vh dashed var(--lime);padding-top:.4vh}
 </style>
 <script src="config.js"></script>
@@ -267,7 +271,7 @@
     let html=`<div class="msg" style="font-size:4.6vh">${allShown?(adv?`🎉 ${R.round+1}라운드 진출 학급`:'🏆 최종 순위'):'결과 발표'}<small style="margin-top:.5vh">${R.grade}학년 ${R.round}라운드 · 최종 점수 = 사격 점수 + 시간 보너스</small></div>`;
     // 줄 모양은 라운드와 상관없이 같다: 순위 | 학급 | 사격 점수 + 보너스(완료 시간) = 총점
     {
-      const cell=(x,i)=>{if(i<N-k)return `<div class="row hid"><span class="rk">${x.rank}위</span><span class="cl">?</span><span></span><span></span><span></span><span></span><span class="fin">?</span></div>`;
+      const cell=(x,i)=>{if(i<N-k)return `<div class="row hid"><span class="rk">${x.rank}위</span><span class="cl">?</span><span class="sh"></span><span class="op"></span><span class="bo"></span><span class="op"></span><span class="fin">?</span></div>`;
         const tm=x.finishSec!=null?x.finishSec+'초':(x.timeUp?'시간 초과':'-');
         return `<div class="row${allShown&&x.advanced?' adv':''}${i===justShown?' new':''}"><span class="rk">${x.rank}위${x.tie?'*':''}</span><span class="cl">${esc(R.grade+'-'+x.cls+'반')}</span><span class="sh">${F(x.shoot,dec)}</span><span class="op">+</span><span class="bo">${F2(x.bonus)}<small>(${tm})</small></span><span class="op">=</span><span class="fin">${F2(x.final)}</span></div>`};
       const lb='<div class="lb"><span>순위</span><span>학급</span><span>사격 점수</span><span></span><span>보너스</span><span></span><span>총점</span></div>';
