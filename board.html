@@ -95,7 +95,7 @@
   .rank2.one .op,.rank2.one .lb span:empty{display:none}   /* +·=는 칸 경계 한가운데에 그린다(별도 칸이면 점수 쪽 간격만 넓어졌다) */
   .rank2.one .bo,.rank2.one .fin{position:relative}
   .rank2.one .row:not(.hid) .bo::before,.rank2.one .row:not(.hid) .fin::before{position:absolute;left:0;top:50%;transform:translate(-50%,-50%);font-size:3vh;color:var(--muted)}
-  .rank2.one .row:not(.hid) .bo::before{content:"+"}.rank2.one .row:not(.hid) .fin::before{content:"="}
+  .rank2.one .row:not(.hid) .bo::before{content:"+";transform:translate(calc(-50% + 1.3vh),-50%)}.rank2.one .row:not(.hid) .fin::before{content:"=";transform:translate(calc(-50% - 1.95vh),-50%)}   /* 칸 경계는 숫자 사이 한가운데가 아니다(사격 점수가 보너스보다, 총점이 보너스보다 넓다). 1080p에서 양쪽 빈칸을 재서 맞춤: + 41|67→54|54, = 67|28→48|48 */
   .cut{text-align:center;font-size:2.2vh;font-weight:900;color:var(--lime);border-top:.35vh dashed var(--lime);padding-top:.4vh}
 </style>
 <script src="config.js"></script>
