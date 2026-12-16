@@ -419,9 +419,62 @@
   .warn-btn{min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;font-weight:800;flex:none;cursor:pointer}
   .warn-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   [hidden]{display:none!important}
+  /* ===== 리그전 화면(교내 리그전이 켜져 있으면 자동으로 이 화면, 꺼지면 수업용 화면으로) =====
+     심판용: 이 사로의 과녁·점수·남은 시간·학생 차례를 보고, 모두 쏜 뒤 [사격 종료]를 누른다. 수업용 버튼은 이 화면에 없음. */
+  body.lg-mode #dupWarn{display:none!important}
+  body.lg-mode .wrap{max-width:1500px;height:100vh;height:100dvh;display:flex;flex-direction:column;padding-bottom:12px}
+  body.lg-mode header{flex:none}
+  #lgView{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;gap:16px;container-type:size}
+  #lgView .lg-left{width:min(100cqh,46cqw);height:min(100cqh,46cqw);align-self:center}
+  #lgView .lg-left .canvas-box{width:100%;height:100%;position:relative}
+  #lgView .lg-left .canvas-box canvas{width:100%;height:100%}
+  #lgView .lg-tag{position:absolute;left:12px;top:10px;font-size:13px;font-weight:800;color:var(--muted)}
+  #lgView .lg-right{min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px}
+  .lg-ban{border-radius:14px;border:2px solid var(--cyan);background:#0d2a33;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex:none}
+  .lg-ban .sub{font-size:13px;color:var(--muted);font-weight:700}
+  .lg-ban .who{font-size:clamp(22px,4.2cqh,34px);font-weight:900;color:var(--cyan);line-height:1.15}
+  .lg-ph{font-weight:900;font-size:clamp(14px,2.4cqh,20px);border-radius:999px;padding:6px 14px;border:2px solid #5b6f86;color:var(--muted);white-space:nowrap}
+  .lg-ph.shoot{border-color:var(--red);color:#fff;background:var(--red)}
+  .lg-ph.prac{border-color:var(--cyan);color:#07111f;background:var(--cyan)}
+  .lg-ph.done{border-color:var(--lime);color:var(--lime)}
+  .lg-met{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--line);border-radius:14px;overflow:hidden;flex:none}
+  .lg-met div{background:#0e1b2d;padding:6px 4px;text-align:center}
+  .lg-met small{display:block;font-size:13px;color:var(--muted);font-weight:700}
+  .lg-met strong{display:block;font-size:clamp(26px,6.6cqh,54px);font-weight:900;line-height:1.15;font-variant-numeric:tabular-nums}
+  .lg-met .t strong{color:var(--gold)}.lg-met .t.low strong{color:var(--red2)}
+  .lg-met .tot strong{color:var(--lime)}
+  .lg-turn{flex:none;text-align:center;font-weight:900;font-size:clamp(17px,3.2cqh,26px);color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:6px}
+  .lg-turn b{color:var(--gold)}
+  .lg-turn.ok{color:var(--lime);border-color:#b7ff3c66}
+  .lg-stu{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--cols,7),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px}
+  .lg-s{border:1px solid var(--line);border-radius:10px;background:#0e1b2d;display:flex;flex-direction:column;min-height:0;overflow:hidden;container-type:size}
+  .lg-s .h{font-size:clamp(11px,17cqh,15px);font-weight:800;color:var(--dim);text-align:center;padding-top:2px}
+  .lg-s .c{flex:1;display:grid;grid-template-rows:repeat(var(--per,3),minmax(0,1fr));align-items:center;text-align:center}
+  .lg-s .c span{font-weight:900;font-size:clamp(13px,min(20cqh,30cqw),24px);color:var(--text);font-variant-numeric:tabular-nums}
+  .lg-s .c span.z{color:var(--red2)}.lg-s .c span.e{color:#34506f}.lg-s .c span.last{color:var(--gold)}
+  .lg-s.done .h{color:var(--muted)}
+  .lg-s.now{border:2px solid var(--gold);background:#2a230e}.lg-s.now .h{color:var(--gold)}
+  .lg-end{flex:none;min-height:56px;border-radius:12px;border:2px solid var(--red);background:transparent;color:var(--red2);font-weight:900;font-size:clamp(16px,2.8cqh,21px)}
+  .lg-end:disabled{opacity:.35;cursor:not-allowed}
+  .lg-res{flex:none;border-radius:12px;border:2px solid var(--lime);background:#16240c;padding:8px 12px;text-align:center;font-weight:900;font-size:clamp(16px,3cqh,24px);color:var(--lime)}
+  .lg-res small{display:block;font-size:13px;color:var(--muted);font-weight:700}
+  /* 연습: 마지막 발을 크게 + 최근 15발(오래된 발은 밀려남) */
+  .lg-prac{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:8px}
+  .lg-prac .last{border:2px solid var(--gold);border-radius:12px;background:#2a230e;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;container-type:size}
+  .lg-prac .last small{font-size:clamp(12px,7cqh,16px);font-weight:800;color:var(--gold)}
+  .lg-prac .last b{font-size:clamp(40px,min(34cqh,42cqw),120px);font-weight:900;line-height:1.05;color:var(--text);font-variant-numeric:tabular-nums}
+  .lg-prac .last b.z{color:var(--red2)}
+  .lg-prac .rec{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:6px;min-height:0}
+  .lg-prac .rec div{border:1px solid var(--line);border-radius:10px;background:#0e1b2d;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;container-type:size}
+  .lg-prac .rec small{font-size:clamp(10px,18cqh,14px);color:var(--dim);font-weight:800}
+  .lg-prac .rec span{font-size:clamp(14px,min(34cqh,30cqw),26px);font-weight:900;font-variant-numeric:tabular-nums}
+  .lg-prac .rec span.z{color:var(--red2)}
+  #modalText{white-space:pre-line}
+  .lg-msg{flex:none;text-align:center;color:var(--muted);font-size:13px;min-height:1em}
 </style>
 <!-- 주소·Firebase 설정(따로 관리하는 파일) -->
 <script src="config.js"></script>
+<script src="league.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -528,6 +581,19 @@
       <p class="msg" id="liveMsg" hidden></p>
     </section>
   </div>
+<div class="layout" id="lgView" hidden>
+  <section class="lg-left"><div class="canvas-box"><canvas id="cvLg" width="700" height="700"></canvas><span class="lg-tag" id="lgTag"></span></div></section>
+  <section class="panel lg-right">
+    <div class="lg-ban"><div><div class="sub" id="lgSub">-</div><div class="who" id="lgWho">-</div></div><span class="lg-ph" id="lgPh">대기</span></div>
+    <div class="lg-met"><div class="t" id="lgTBox"><small>남은 시간</small><strong id="lgTime">-</strong></div><div class="tot"><small>총점</small><strong id="lgTot">0</strong></div><div><small>발수</small><strong id="lgCnt">0</strong></div></div>
+    <div class="lg-turn" id="lgTurn">-</div>
+    <div class="lg-stu" id="lgStu"></div>
+    <div class="lg-prac" id="lgPrac" hidden><div class="last"><small id="lgLastN">마지막 발</small><b id="lgLast">-</b></div><div class="rec" id="lgRec"></div></div>
+    <div class="lg-res" id="lgRes" hidden></div>
+    <button type="button" class="lg-end" id="lgEnd" disabled>사격 종료 · 남은 발 0점</button>
+    <div class="lg-msg" id="lgMsg"></div>
+  </section>
+</div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -1297,6 +1363,8 @@
   }
 
   function render() {
+    if (lgOn()) { lgShow(); return; }
+    if (!$('lgView').hidden) { $('lgView').hidden = true; document.body.classList.remove('lg-mode'); }
     renderPills();
     renderLaneNotice();
     const live = inMatchView();
@@ -1328,7 +1396,7 @@
     S.lane = lane;
     S.dismissedMatch = ''; lastSaveStatus = ''; S.offlineSince = 0;
     $('setupMsg').textContent = ''; $('liveMsg').textContent = '';
-    renderLaneOptions(); subscribeLane(); registerViewer(); render();
+    renderLaneOptions(); subscribeLane(); registerViewer(); lgSubscribe(); render();
   }
   $('selLane').addEventListener('change', e => changeLane(e.target.value));
   $('hdrLane').addEventListener('change', e => changeLane(e.target.value));
@@ -1461,10 +1529,147 @@
       .observe($(id), { childList: true, characterData: true, subtree: true });
   });
 
+  /* ---------- 리그전 화면 ---------- */
+  // 컨트롤 타워가 리그를 켜 두면({LEAGUE_ROOT}/state) 자동으로 리그 화면. 리그를 끄면 수업용 화면으로 돌아온다.
+  // 보기 전용 + [사격 종료] 한 개: 학생이 모두 쏜 뒤 누르면 태블릿이 인식 못 한(완전히 빗나간) 발을 0점으로 채우고,
+  // 누른 순간을 완료 시간으로 끝낸다. 그 외에는 경기에 손대지 않는다.
+  const LG_ROOT = String(LASER_CONFIG.LEAGUE_ROOT || 'league_test');
+  const LG = { st: null, live: null, liveRef: null, timer: 0, sentFor: '' };
+  function lgOn() { const st = LG.st; return !!(st && S.lane && !(st.at && Date.now() + (S.offset || 0) - Number(st.at) > 6 * 3600e3)); }
+  function lgNorm(o) { const r = {}; Object.keys(o || {}).forEach(k => { if (o[k] != null) r[k] = o[k]; }); return r; }
+  function lgNowS() { return Date.now() + (S.offset || 0); }
+  function lgFmt(ms) { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+  function lgSubscribe() {
+    if (!S.db) return;
+    if (LG.liveRef) LG.liveRef.off();
+    LG.live = null;
+    if (!S.lane) return;
+    LG.liveRef = S.db.ref(LG_ROOT + '/live/' + S.lane);
+    LG.liveRef.on('value', s => { LG.live = s.val(); if (lgOn()) lgShow(); });
+  }
+  function lgWatch() {
+    S.db.ref(LG_ROOT + '/state').on('value', s => { const st = s.val(); if (st) st.lanes = lgNorm(st.lanes); LG.st = st; render(); });
+    lgSubscribe();
+    if (!LG.timer) LG.timer = setInterval(() => { if (lgOn()) lgTick(); }, 200);
+  }
+  function lgShow() {
+    $('setupView').hidden = true; $('liveView').hidden = true; $('lgView').hidden = false;
+    document.body.classList.remove('live-mode', 'setup-mode'); document.body.classList.add('lg-mode');
+    lgRender();
+  }
+  // 이번 경기(state.runId)의 이 사로 기록. 연습이면 연습 발, 끝났으면 최종 기록.
+  function lgData() {
+    const st = LG.st, v = LG.live;
+    const mine = !!(v && st && st.runId && v.runId === st.runId);
+    return { mine, shots: mine ? shotsArr(v.shots) : [], v: mine ? v : null };
+  }
+  function lgTick() {
+    const st = LG.st; if (!st) return;
+    const now = lgNowS(), run = st.phase === 'practice' || st.phase === 'shooting';
+    let t, low = false;
+    const dd = lgData();
+    if (run && dd.v && dd.v.done && !(st.kind === 'practice')) { const v = dd.v; t = v.finishMs != null && !v.timeUp ? lgFmt(((st.rule && st.rule.limit) || 0) * 1000 - Math.floor(v.finishMs / 1000) * 1000) : '0:00'; }   // 이 사로가 먼저 끝났으면 시계를 멈춘다
+    else if (run && st.startAt && now < st.startAt) t = '시작 ' + Math.max(1, Math.ceil((st.startAt - now) / 1000));
+    else if (run && st.endAt) { const ms = st.endAt - now; t = lgFmt(ms); low = ms <= 30000; }
+    else if (['done', 'stopped', 'reveal'].includes(st.phase)) { const d = lgData(), v = d.v; t = v && v.done && v.finishMs != null && !v.timeUp ? lgFmt(((st.rule && st.rule.limit) || 0) * 1000 - Math.floor(v.finishMs / 1000) * 1000) : '0:00'; }   // 끝난 뒤: 끝낸 순간 남아 있던 시간(= 보너스 초)
+    else t = lgFmt(((st.rule && st.rule.limit) || 0) * 1000);
+    if ($('lgTime').textContent !== t) $('lgTime').textContent = t;
+    $('lgTBox').classList.toggle('low', low);
+  }
+  function lgRender() {
+    const st = LG.st; if (!st) return;
+    const lane = S.lane, cls = st.lanes[lane], rule = st.rule || {}, dec = st.scoring !== 'int';
+    const per = Number(rule.per) || 1, total = Number(rule.shots) || 0, team = Math.max(1, Math.round(total / per) || Number(st.teamSize) || 1);
+    const ph = st.phase || 'idle', practice = st.kind === 'practice' && ph === 'practice';
+    const d = lgData(), shots = d.shots, v = d.v;
+    // 머리글: 사로 · 태블릿 연결
+    const pp = $('phonePill');
+    const on = LG.live && LG.live.online === true;
+    pp.textContent = on ? lane + '사로 태블릿 연결됨' : lane + '사로 태블릿 연결 안 됨'; pp.className = 'pill ' + (on ? 'ok' : 'bad');
+    $('lgSub').textContent = st.so ? `${st.grade}학년 슛오프 · ${lane}사로` : `${st.grade}학년 ${st.round}라운드${st.round === 1 && st.heat ? ' ' + st.heat + '조' : ''} · ${lane}사로`;
+    $('lgWho').textContent = cls ? `${st.grade}-${cls}반` : '이번 경기 배정 없음';
+    const done = !!(v && v.done && !practice);
+    const PH = { idle: ['대기', ''], practice: ['연습', 'prac'], shooting: ['본사격', 'shoot'], done: ['종료', 'done'], stopped: ['중지', ''], reveal: ['결과 발표', 'done'] };
+    const p = done ? ['완료', 'done'] : (PH[ph] || ['대기', '']);
+    $('lgPh').textContent = p[0]; $('lgPh').className = 'lg-ph ' + p[1];
+    // 점수
+    const val = x => dec ? (Number(x.sd != null ? x.sd : x.si) || 0) : (Number(x.si) || 0);
+    const sum = Math.round(shots.reduce((a, x) => a + val(x), 0) * 10) / 10;
+    $('lgTot').textContent = dec ? sum.toFixed(1) : String(sum);
+    $('lgCnt').textContent = practice ? shots.length + '발' : shots.length + '/' + total;
+    // 학생 차례: 한 학생이 per발씩 순서대로 쏜다 → 기록된 발수로 다음 차례를 계산.
+    // 사대에 선 학생과 이 차례가 다르면 그 사이에 인식되지 않은 발이 있다는 뜻.
+    const n = shots.length, turn = $('lgTurn');
+    if (!cls) { turn.textContent = '이 사로는 이번 경기에 쓰지 않아요'; turn.className = 'lg-turn'; }
+    else if (practice) { turn.textContent = '연습 시간 · 발수 제한 없음 (최근 15발)'; turn.className = 'lg-turn'; }
+    else if (done || n >= total) { turn.textContent = '모든 발 기록 완료'; turn.className = 'lg-turn ok'; }
+    else { turn.innerHTML = `다음 발: <b>${Math.floor(n / per) + 1}번째 학생</b> · ${n % per + 1}발째`; turn.className = 'lg-turn'; }
+    // 학생별 칸(학생 수 × 발)
+    const box = $('lgStu');
+    if (practice || !cls) { box.innerHTML = ''; box.hidden = true; }
+    else {
+      box.hidden = false;
+      const cols = team > 10 ? Math.ceil(team / 2) : team;
+      box.style.setProperty('--cols', cols); box.style.setProperty('--per', per);
+      let h = '';
+      for (let i = 0; i < team; i++) {
+        let c = '';
+        for (let k = 0; k < per; k++) {
+          const j = i * per + k, x = shots[j];
+          if (!x) c += '<span class="e">·</span>';
+          else { const sc = val(x); c += `<span class="${sc ? '' : 'z'}${j === n - 1 ? ' last' : ''}">${dec ? sc.toFixed(1) : sc}</span>`; }
+        }
+        const now = !done && n < total && i === Math.floor(n / per), fin = (i + 1) * per <= n;
+        h += `<div class="lg-s${now ? ' now' : ''}${fin ? ' done' : ''}"><div class="h">${i + 1}</div><div class="c">${c}</div></div>`;
+      }
+      box.innerHTML = h;
+    }
+    // 연습: 학생이 바로 확인하도록 마지막 발을 크게, 그 옆에 최근 15발(번호 = 몇 번째 발)
+    const pr = $('lgPrac');
+    if (practice && cls) {
+      pr.hidden = false;
+      const fmtS = x => { const sc = val(x); return dec ? sc.toFixed(1) : String(sc); };
+      const lx = shots[n - 1];
+      $('lgLastN').textContent = lx ? `마지막 발 (${n}번째)` : '마지막 발';
+      $('lgLast').textContent = lx ? fmtS(lx) : '-'; $('lgLast').className = lx && !val(lx) ? 'z' : '';
+      let rh = '';
+      for (let i = 0; i < 15; i++) { const j = n - 1 - i, x = shots[j]; rh += x ? `<div><small>${j + 1}</small><span class="${val(x) ? '' : 'z'}">${fmtS(x)}</span></div>` : '<div></div>'; }
+      $('lgRec').innerHTML = rh;
+    } else pr.hidden = true;
+    // 끝났으면 결과(공용 계산), 아니면 [사격 종료]
+    const res = $('lgRes'), end = $('lgEnd');
+    if (done && window.LeagueCalc) {
+      const r = LeagueCalc.laneResult(v, rule, { scoring: st.scoring || 'dec', bonus: Number(st.bonus) || 0 }), F = LeagueCalc.fmt2;
+      res.innerHTML = `<small>${r.complete ? '완료 ' + r.finishSec + '초' : '시간 초과 (보너스 없음)'}${v.ended ? ' · 사격 종료로 0점 ' + v.ended + '발' : ''}</small>${dec ? r.shoot.toFixed(1) : r.shoot} + ${F(r.bonus)} = ${F(r.final)}`;
+      res.hidden = false; end.hidden = true;
+    } else {
+      res.hidden = true; end.hidden = practice || !cls;
+      end.disabled = !(ph === 'shooting' && cls && d.mine && on && lgNowS() >= (st.startAt || 0));
+    }
+    $('lgTag').textContent = practice ? '연습' : '';
+    // 과녁: 0점은 빨강, 마지막 발은 금색 테두리
+    // 과녁 밖으로 멀리 나간 발(0점)은 과녁 1.3배 자리에 같은 방향으로 찍는다 - 그대로 찍으면 과녁이 작아져 안쪽 탄착이 안 보인다
+    const clip = (u, v) => { const r = Math.hypot(u, v), m = r > 1.3 ? 1.3 / r : 1; return [u * m, v * m]; };
+    drawTarget($('cvLg'), shots.map(x => { const k = x.k || (x.u == null ? 'manual' : 'laser'), c = clip(Number(x.u) || 0, Number(x.v) || 0); return { u: c[0], v: c[1], k, s: x.si }; }),
+      (x, i) => ({ fill: Number(x.s) ? '#b7ff3c' : '#ff4d66', ring: i === shots.length - 1 ? '#ffc940' : '' }), { fit: true, dot: 700 / 85 });
+    lgTick();
+  }
+  $('lgEnd').addEventListener('click', async () => {
+    const st = LG.st, d = lgData(); if (!st || st.phase !== 'shooting' || !d.mine) return;
+    const total = Number(st.rule && st.rule.shots) || 0, n = d.shots.length, cls = st.lanes[S.lane];
+    const ok = await askConfirm('사격 종료', `${st.grade}-${cls}반: ${total}발 중 ${n}발 기록됨.\n남은 ${Math.max(0, total - n)}발을 0점으로 하고 지금 사격을 끝낼까요? 지금 시각이 완료 시간이 됩니다.\n(모든 학생이 다 쐈는지 먼저 확인하세요)`, '사격 종료');
+    if (!ok) return;
+    S.db.ref(LG_ROOT + '/cmds/' + S.lane + '/end').set({ runId: st.runId, at: firebase.database.ServerValue.TIMESTAMP })
+      .then(() => { $('lgMsg').textContent = '✔ 사격 종료를 보냈어요. 태블릿이 받으면 결과가 나와요.'; })
+      .catch(e => { $('lgMsg').textContent = '⚠ 보내지 못했어요: ' + e.message; });
+  });
+
   /* ---------- 시작 ---------- */
   function init() {
     try {
       // 크롬북을 섞어서 쓰므로, 마지막에 쓴 사로를 자동으로 고르지 않는다(매번 직접 고름).
+      const qLane = Number(new URLSearchParams(location.search).get('lane'));
+      if (qLane >= 1 && qLane <= LANE_COUNT) S.lane = qLane;
       const savedType = localStorage.getItem('lm_type');
       if (savedType && TYPE_LABEL[savedType]) S.type = savedType;
     } catch (e) {}
@@ -1493,7 +1698,7 @@
         $('connPill').className = 'pill ' + (on ? 'ok' : 'bad');
       });
       firebase.auth().signInAnonymously().then(() => {
-        S.fbReady = true; subscribeLane(); registerViewer(); watchDraftSignal(); watchPending(); render();
+        S.fbReady = true; subscribeLane(); registerViewer(); watchDraftSignal(); watchPending(); lgWatch(); render();
       }).catch(err => { $('connPill').textContent = '실시간 로그인 실패: ' + err.message; $('connPill').className = 'pill bad'; });
     } catch (err) { $('connPill').textContent = '실시간 준비 오류: ' + err.message; $('connPill').className = 'pill bad'; }
   }

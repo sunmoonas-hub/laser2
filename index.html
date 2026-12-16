@@ -932,6 +932,7 @@
       addsRef.on('child_added',c=>{if(lg.seenAdds.has(c.key))return;lg.seenAdds.add(c.key);const v=c.val()||{};
         if(lg.run&&!lg.run.done&&lg.run.kind==='match'&&v.runId===lg.run.runId&&state.running){recordShot(null,null,0);toast('📡 컨트롤 타워에서 0점 1발을 추가했어요.')}});
     });
+    fb.db.ref(LG_ROOT+'/cmds/'+LANE_FIXED+'/end').on('value',s=>lgEndCmd(s.val()));
     lgSched();setInterval(lgPush,5000);   // 5초마다 상태를 다시 올려 컨트롤 타워의 '태블릿 연결' 표시를 유지
     // 시계 맞추기: 접속 직후 한 번, 이후 2분마다(사격 중에는 하지 않음 - 진행 중 시계가 바뀌면 남은 시간이 튐)
     lgSync();setInterval(()=>{if(!(lg.run&&!lg.run.done&&state.running))lgSync()},30000);   // 경기가 없을 때 30초마다(예전 2분)
@@ -1008,13 +1009,23 @@
         .catch(err=>toast('📡 리그 기록 저장 실패(연결되면 다시 보내요): '+((err&&err.message)||err)))
         .then(()=>{delete lg.sending[id]})});
   }
+  // 심판(크롬북 live.html)의 [사격 종료]: 모든 학생이 다 쏜 뒤 누른다. 인식되지 않은(완전히 빗나간) 발만큼 0점을 채우고,
+  // 누른 순간(명령에 찍힌 서버 시각)을 완료 시간으로 한다(2026-12-16 결정). 다른 경기의 명령이면 무시.
+  function lgEndCmd(v){
+    const r=lg.run;if(!v||!r||r.done||r.kind!=='match'||v.runId!==r.runId||!state.running||!state.matchCfg||state.matchCfg.mode!=='league')return;
+    const last=r.lastT||0,at=Number(v.at)||lgNow(),fin=Math.max(last,Math.min(r.endAt,at)-r.startAt);
+    const n0=state.shots.length;while(state.running&&state.shots.length<state.maxShots){const k=state.shots.length;recordShot(null,null,0);if(state.shots.length===k)break}
+    state.shots.slice(n0).forEach(x=>{x.t=fin});r.lastT=fin;r.ended=state.shots.length-n0;
+    lgFinish(false);toast('📡 심판이 사격을 끝냈어요'+(r.ended?` - 남은 ${r.ended}발은 0점`:'')+'.');
+  }
   function lgAbort(msg){const r=lg.run;if(r)r.done=true,r.aborted=true;reset();document.body.classList.remove('lg-on');lgRender();lgPush();if(msg)toast('📡 '+msg)}
-  function lgShots(){return state.shots.map(s=>({si:s.score,sd:s.sd==null?s.score:s.sd,t:s.t||0}))}
+  // 탄착 위치 u·v(과녁 반지름 = 1)도 보낸다 - 크롬북(live.html) 리그 화면의 과녁용. 한 발에 숫자 두 개라 보내는 횟수·양은 거의 그대로.
+  function lgShots(){return state.shots.map(s=>{const o={si:s.score,sd:s.sd==null?s.score:s.sd,t:s.t||0};if(s.manual)o.k='manual';else{o.u=Math.round((s.xMm||0)/80*1000)/1000;o.v=Math.round((s.yMm||0)/80*1000)/1000}return o})}
   function lgPayload(){
     const r=lg.run||{},live=state.matchCfg&&state.matchCfg.mode==='league';
     return{online:true,calibrated:!!(state.center&&state.radius),runId:r.runId||null,kind:r.kind||null,cls:r.cls||null,
       shots:r.final||(live?lgShots():[]),done:!!r.done&&!r.aborted,timeUp:!!r.timeUp,finishMs:r.finishMs==null?null:r.finishMs,
-      failed:!!r.failed,perf:lgPerf(),sync:lg.offset!=null?{off:lg.offset,fbOff:Math.round(fb.offset),rtt:lg.syncRtt,jumps:lg.jumps||0,age:Math.round((Date.now()-(lg.syncAt||0))/1000)}:null,at:firebase.database.ServerValue.TIMESTAMP};
+      failed:!!r.failed,ended:r.ended||0,perf:lgPerf(),sync:lg.offset!=null?{off:lg.offset,fbOff:Math.round(fb.offset),rtt:lg.syncRtt,jumps:lg.jumps||0,age:Math.round((Date.now()-(lg.syncAt||0))/1000)}:null,at:firebase.database.ServerValue.TIMESTAMP};
   }
   // 카메라 장면 분석 상태: 건너뛴 장면 비율(skip%)이 높으면 레이저를 놓칠 수 있다(빛이 보통 한 장면에만 찍힘).
   function lgPerf(){
@@ -1097,7 +1108,8 @@
     if(lg.run&&!lg.run.done&&state.matchCfg&&state.matchCfg.mode==='league')lgOnShot(state.shots[state.shots.length-1]);
     // 리그전 소수점 채점이면 맞을 때 크게 뜨는 점수도 소수점으로(예: 9.4). 수업용은 그대로 정수.
     const lgDec=state.matchCfg&&state.matchCfg.mode==='league'&&lg.st&&lg.st.scoring!=='int';
-    state.lastHit=performance.now();showScore(lgDec?(sd?sd.toFixed(1):0):score);updateScore();drawOverlay();els.undoBtn.disabled=false;pushLive(true);
+    if(manualScore==null)state.lastHit=performance.now();   // 수동(0점 추가 등)은 제외: 바로 뒤 0.3초 안의 진짜 발이 '직전 발과 너무 가까움'으로 무시되지 않게
+    showScore(lgDec?(sd?sd.toFixed(1):0):score);updateScore();drawOverlay();els.undoBtn.disabled=false;pushLive(true);
     if(state.shots.length>=state.maxShots)setTimeout(finishMatch,650)
   }
 
