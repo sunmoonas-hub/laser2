@@ -46,8 +46,11 @@
   .lanes{flex:1;min-height:0;display:grid;gap:1.2vw;grid-auto-rows:1fr}
   .card{background:var(--panel);border:.3vh solid var(--line);border-radius:1.6vh;padding:1.4vh 1vw;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;min-width:0;overflow:hidden}
   .card .no{font-size:2.2vh;font-weight:900;color:var(--cyan)}
-  .card .cls{font-size:min(7vh,3.7vw);font-weight:900;white-space:nowrap;line-height:1.1}
-  .card .sc{font-size:min(12vh,6.5vw);font-weight:900;color:var(--lime);font-variant-numeric:tabular-nums;line-height:1}
+  .card .cls{font-size:min(7vh,3.5vw);font-weight:900;white-space:nowrap;line-height:1.1}
+  .card .sc{font-size:min(12vh,6vw);font-weight:900;color:var(--lime);font-variant-numeric:tabular-nums;line-height:1}
+  /* 7개 반(4칸씩 두 줄) + 오른쪽 순위: 카드가 좁아 "2학년 10반"·"197.7"이 잘렸다(1080p에서 카드 안쪽 261px, 반 이름 351px·점수 305px) → 폭에 맞춰 줄인다.
+     TV 브라우저(크롬 79)는 카드 폭 기준 단위(cqw)를 몰라 칸 수(c4)로 정한다. */
+  .screen.hasrank .lanes.c4 .card .cls{font-size:min(7vh,2.4vw)}.screen.hasrank .lanes.c4 .card .sc{font-size:min(12vh,4.8vw)}.screen.hasrank .lanes.c4 .card .meta{font-size:1.85vh;white-space:nowrap}
   .card .meta{font-size:2.2vh;font-weight:800;color:var(--muted)}
   .card .bar{width:100%;height:1vh;background:var(--panel2);border-radius:1vh;overflow:hidden}
   .card .bar i{display:block;height:100%;background:var(--cyan)}
@@ -183,7 +186,7 @@
   function laneParts(st,showLive){
     const lanes=st.lanes||{},keys=Object.keys(lanes).sort((a,b)=>a-b),dec=st.scoring!=='int',rl=st.rule||{};
     const cols=keys.length<=4?keys.length:Math.ceil(keys.length/2);
-    return {cols,open:`<div class="lanes" style="grid-template-columns:repeat(${Math.max(1,cols)},minmax(0,1fr))">`,items:keys.map(l=>{
+    return {cols,open:`<div class="lanes c${cols}" style="grid-template-columns:repeat(${Math.max(1,cols)},minmax(0,1fr))">`,items:keys.map(l=>{
       const v=S.live[l]||{},mine=showLive&&v.runId===st.runId,shots=mine?C.shotsOf(v):[],n=shots.length;
       let sum=0;for(const s of shots)sum+=dec?(Number(s.sd!=null?s.sd:s.si)||0):(Number(s.si)||0);
       const per=rl.per||1,team=st.teamSize||15,practice=st.kind==='practice';

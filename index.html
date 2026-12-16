@@ -62,6 +62,7 @@
     .lmboard>div{line-height:1.15;font-weight:900;white-space:nowrap}
     .lmboard .b-title{color:var(--muted)}.lmboard .b-label{color:var(--cyan)}.lmboard .b-sub2{color:var(--muted);font-weight:800}
     .lmboard .b-clock{line-height:1;font-variant-numeric:tabular-nums;color:var(--gold)}
+    .lmboard .b-score{line-height:1;font-variant-numeric:tabular-nums;color:var(--lime)}.lmboard .b-cap{color:var(--muted);font-weight:800}   /* 총점(연습은 마지막 발)을 시계 다음으로 크게 */
     .lmboard .b-clock.urgent{color:var(--red)}
     body.lmboard .lmboard{display:flex}
     body.lmboard #sidePanel>:not(#lgBig){display:none!important}
@@ -69,7 +70,7 @@
     /* 리그 사격 중에는 화면 크기·스크롤과 상관없이 "카메라 | 큰 판"(세로 태블릿은 "카메라 / 큰 판")으로 화면에 고정한다.
        (높이 700px 넘는 태블릿은 평소 위아래로 쌓는 배치라 큰 판이 카메라를 밀어냈고, 스크롤된 상태에선 빈 곳이 보였다) */
     body.lmboard{overflow:hidden}
-    body.lmboard .app{position:fixed;top:0;left:0;width:100%;height:100%;z-index:4;display:grid;max-width:none;min-height:0;margin:0;overflow:hidden;gap:8px;padding:4px 8px 8px;box-sizing:border-box;grid-template-columns:minmax(0,1.65fr) minmax(280px,.85fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"camera side"}
+    body.lmboard .app{position:fixed;top:0;left:0;width:100%;height:100%;z-index:4;display:grid;max-width:none;min-height:0;margin:0;overflow:hidden;gap:8px;padding:4px 8px 8px;box-sizing:border-box;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"camera side"}
     body.lmboard .camera{grid-area:camera;height:100%;min-height:0}
     body.lmboard .side-panel{grid-area:side;display:block;height:100%;min-height:0;overflow:hidden;padding:0}
     body.lmboard .lmboard{height:100%;min-height:0;box-sizing:border-box}
@@ -99,6 +100,7 @@
       .countdown b.go{font-size:min(34cqh,21cqw)}
       .score-pop{font-size:min(55cqh,60cqw)}
       .score-pop.miss{font-size:min(40cqh,32cqw)}
+      .score-pop.w4{font-size:min(55cqh,46cqw)}   /* 리그 소수점 "10.9"처럼 네 글자는 폭이 넘쳐 마지막 숫자가 잘렸다(1280×800 태블릿) */
       .result-card{font-size:clamp(13px,min(3.6cqh,2.5cqw),24px)}
     }
     @media(max-width:520px){.shot-grid{grid-template-columns:repeat(5,1fr)}}
@@ -141,7 +143,7 @@
   </section>
 
   <div class="side-panel" id="sidePanel">
-  <div class="lmboard" id="lgBig"><div class="b-title" id="lgBTitle"></div><div class="b-label" id="lgBLabel"></div><div class="b-clock" id="lgBClock"></div><div class="b-sub" id="lgBSub"></div><div class="b-sub2" id="lgBSub2"></div></div>
+  <div class="lmboard" id="lgBig"><div class="b-title" id="lgBTitle"></div><div class="b-label" id="lgBLabel"></div><div class="b-clock" id="lgBClock"></div><div class="b-cap" id="lgBCap"></div><div class="b-score" id="lgBScore"></div><div class="b-sub" id="lgBSub"></div><div class="b-sub2" id="lgBSub2"></div></div>
 
   <section class="panel setup">
     <div class="mini-brand">
@@ -1074,21 +1076,27 @@
     const ck=document.getElementById('lgBClock');
     changed=lgTxt('lgBClock',r.done?(r.timeUp?'0:00':Math.floor(r.finishMs/1000)+'초'):lgFmt(left))||changed;
     const urgent=live&&!pre&&left<=10000;if(ck.classList.contains('urgent')!==urgent)ck.classList.toggle('urgent',urgent);   // 마지막 10초는 빨간색
-    changed=lgTxt('lgBSub',r.kind==='practice'?`${n}발`:(r.done?`${sumTxt}점`:`사수 ${Math.min(team,Math.floor(n/per)+1)} / ${team}`))||changed;
-    changed=lgTxt('lgBSub2',r.kind==='practice'?'점수에 들어가지 않아요':`${n} / ${rl.shots}발`+(r.done?'':` · ${sumTxt}점`))||changed;
+    // 점수: 본사격은 총점을 크게(마지막 발은 작은 글자로), 연습은 마지막 발 점수를 크게(총점에 안 들어감)
+    const ls=n?shots[n-1]:null,lv=ls?(dec?(Number(ls.sd==null?(ls.score!=null?ls.score:ls.si):ls.sd)||0):(Number(ls.si!=null?ls.si:ls.score)||0)):null,lTxt=lv==null?'-':(dec?lv.toFixed(1):String(lv));
+    changed=lgTxt('lgBCap',r.kind==='practice'?'마지막 발':(ls&&!r.done?'총점 · 마지막 '+lTxt:'총점'))||changed;
+    changed=lgTxt('lgBScore',r.kind==='practice'?lTxt:sumTxt)||changed;
+    changed=lgTxt('lgBSub',r.kind==='practice'?`연습 ${n}발`:(r.done?(r.timeUp?'시간 종료':'사격 완료'):`사수 ${Math.min(team,Math.floor(n/per)+1)} / ${team}`))||changed;
+    changed=lgTxt('lgBSub2',r.kind==='practice'?'점수에 들어가지 않아요':`${n} / ${rl.shots}발`)||changed;
     if(changed)lgFitBig();
   }
   // 큰 판의 실제 폭·높이를 재서 글자 크기를 정한다(시계는 폭의 92%·높이의 38%까지). 숫자 한 글자 폭 ≈ 0.6em, 한글 섞인 줄은 ≈ 0.85em로 본다.
   // 판 크기와 글자 수가 그대로면 다시 계산하지 않는다(매초 바뀌는 시계 숫자는 글자 수가 같아 대부분 건너뜀).
   function lgFitBig(){
-    const b=document.getElementById('lgBig'),ids=['lgBClock','lgBTitle','lgBLabel','lgBSub','lgBSub2'];
+    const b=document.getElementById('lgBig'),ids=['lgBClock','lgBScore','lgBCap','lgBTitle','lgBLabel','lgBSub','lgBSub2'];
     const lens=ids.map(id=>(lgTxtCache[id]||'').length).join(','),W0=b.clientWidth,H0=b.clientHeight,key=W0+'x'+H0+':'+lens;
     if(key===lg.fitKey)return;lg.fitKey=key;
-    const W=W0-20,H=H0-20;if(W<=0||H<=0){lg.fitKey='';return}
+    const W=W0-20,H=H0-20;if(W<=0||H<=0){lg.fitKey='';if(!lg.fitRetry)lg.fitRetry=setTimeout(()=>{lg.fitRetry=0;lgFitBig()},100);return}   // 판이 막 나타나 아직 크기가 0이면 잠시 뒤 다시(끝난 판처럼 글자가 안 바뀌면 다시 맞출 기회가 없었다)
     const set=(id,px)=>{const e=document.getElementById(id),v=Math.round(px)+'px';if(e.style.fontSize!==v)e.style.fontSize=v};
-    set('lgBClock',Math.min(W*.92/(Math.max(4,(lgTxtCache.lgBClock||'').length)*.6),H*.38));
+    // 시계 높이의 30%, 점수 22%(숫자만이라 폭 기준 0.6em), 나머지 줄은 작게. 합이 판 높이를 넘지 않게(줄 간격 포함 약 90%).
+    const big=(id,hr)=>set(id,Math.min(W*.92/(Math.max(4,(lgTxtCache[id]||'').length)*.6),H*hr));
+    big('lgBClock',.30);big('lgBScore',.22);
     const line=(id,hr)=>{const n=Math.max(1,(lgTxtCache[id]||'').length);set(id,Math.max(12,Math.min(H*hr,W*.95/(n*.85))))};
-    line('lgBTitle',.07);line('lgBLabel',.08);line('lgBSub',.11);line('lgBSub2',.065);
+    line('lgBTitle',.05);line('lgBLabel',.06);line('lgBCap',.05);line('lgBSub',.075);line('lgBSub2',.05);
   }
 
   function recordShot(x,y,manualScore=null,kind){
@@ -1113,7 +1121,7 @@
     if(state.shots.length>=state.maxShots)setTimeout(finishMatch,650)
   }
 
-  function showScore(score){els.scorePop.textContent=score?String(score):'MISS';els.scorePop.classList.toggle('miss',!score);els.flash.classList.add('show');setTimeout(()=>els.flash.classList.remove('show'),420)}
+  function showScore(score){const t=score?String(score):'MISS';els.scorePop.textContent=t;els.scorePop.classList.toggle('miss',!score);els.scorePop.classList.toggle('w4',!!score&&t.length>=4);els.flash.classList.add('show');setTimeout(()=>els.flash.classList.remove('show'),420)}
   function updateScore(){const total=state.shots.reduce((a,s)=>a+s.score,0);els.totalScore.textContent=total;els.shotCount.textContent=state.shots.length;els.shotMax.textContent=state.running?state.maxShots:Number(els.maxShots.value);els.average.textContent=state.shots.length?(total/state.shots.length).toFixed(1):'0.0';
     if(document.body.classList.contains('lg-on'))return;   // 리그전에는 발수 칸(최대 99개)이 숨겨져 있어 다시 그리지 않는다
     els.shotGrid.innerHTML='';const count=state.running?state.maxShots:Number(els.maxShots.value);for(let i=0;i<count;i++){const d=document.createElement('div'),s=state.shots[i];d.className='shot'+(s?(s.score?' hit':' miss'):'')+(s&&s.kind==='object'?' obj':'');d.textContent=s?s.score:(i+1);els.shotGrid.appendChild(d)}}
