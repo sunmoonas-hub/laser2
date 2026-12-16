@@ -25,7 +25,7 @@ window.LASER_CONFIG = {
 
   // 교내 리그전(학급 릴레이)이 쓰는 Firebase 경로. 수업용 경로(lanes/cmds/results)와 섞이지 않게 따로 둔다.
   // 시험하는 동안은 'league_test', 실제 대회 날에는 'league'로 바꾼다(control.html·board.html·index.html이 함께 읽음).
-  LEAGUE_ROOT: 'league_test',
+  LEAGUE_ROOT: 'league',
 
   // 실시간 통신(Firebase) 설정
   FIREBASE: {
