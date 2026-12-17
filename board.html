@@ -223,7 +223,7 @@
     col.hidden=false;
     const lanes=st.lanes||{},dec=st.scoring!=='int',rl=st.rule||{};
     const rows=Object.keys(lanes).map(l=>{const v=S.live[l]||{},mine=st.kind==='match'&&v.runId===st.runId,shots=mine?C.shotsOf(v):[];let sum=0;for(const s of shots)sum+=dec?(Number(s.sd!=null?s.sd:s.si)||0):(Number(s.si)||0);
-      return{l,cls:lanes[l],sum:Math.round(sum*10)/10,n:shots.length,done:mine&&!!v.done}});
+      return{l,cls:lanes[l],sum:Math.round(sum*10)/10,n:shots.length,done:mine&&!!v.done,tout:mine&&!!v.done&&!!v.timeUp}});
     rows.sort((a,b)=>b.sum-a.sum||a.n-b.n||a.l-b.l);
     const seen={};
     // 2·3라운드는 진출한 학급이 한꺼번에 쏘므로 '현재 진출권' 선을 보여 준다(1라운드는 두 조를 합쳐 정하므로 긋지 않음).
@@ -232,7 +232,7 @@
     rows.forEach((r,i)=>{
       let el=list.querySelector(`[data-l="${r.l}"]`);
       if(!el){el=document.createElement('div');el.className='ritem';el.dataset.l=r.l;el.style.transform='translateY('+topOf(i)+'vh)';list.appendChild(el)}
-      const html=`<span class="rn">${i+1}</span><span class="rc">${esc(st.grade+'-'+r.cls+'반')}<small>${r.l}사로 · ${r.n}/${rl.shots||'-'}발${r.done?' · 완료':''}</small></span><span class="rs">${dec?r.sum.toFixed(1):r.sum}</span>`;
+      const html=`<span class="rn">${i+1}</span><span class="rc">${esc(st.grade+'-'+r.cls+'반')}<small>${r.l}사로 · ${r.done?(r.tout?'시간 종료':'완료'):r.n+'/'+(rl.shots||'-')+'발'}</small></span><span class="rs">${dec?r.sum.toFixed(1):r.sum}</span>`;
       if(el.dataset.h!==html){el.dataset.h=html;el.innerHTML=html}
       const tf='translateY('+topOf(i)+'vh)';if(el.style.transform!==tf)el.style.transform=tf;el.classList.toggle('fin',r.done);seen[r.l]=1;
     });

@@ -20,6 +20,7 @@
   @media(max-width:900px){.grid{grid-template-columns:1fr}}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  [hidden]{display:none!important}   /* .row의 display:flex가 hidden을 덮어 [다음 공개]·[모두 공개]가 사격 중에도 보였다 */
   label.f{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted)}
   select,input{min-height:42px;border-radius:9px;border:1px solid var(--line);background:#091426;color:var(--text);font-size:.95rem;padding:0 10px}
   input[type=number]{width:84px}
@@ -533,7 +534,10 @@
     firebase.auth().signInAnonymously().then(()=>{
       ref('settings').on('value',s=>{const v=s.val();S.set=v?Object.assign(clone(DEF),v,{rounds:Object.assign(clone(DEF.rounds),v.rounds||{}),classes:Object.assign({},DEF.classes,v.classes||{})}):clone(DEF);renderSet();renderSel()});
       ref('heats').on('value',s=>{S.heats=s.val()||{};renderAssign()});
-      ref('state').on('value',s=>{const prev=S.st&&(S.st.grade+'/'+S.st.round+'/'+S.st.phase);S.st=s.val();if(S.st)S.st.lanes=norm(S.st.lanes);renderLanes();tick();renderNext();
+      ref('state').on('value',s=>{const prev=S.st&&(S.st.grade+'/'+S.st.round+'/'+S.st.phase);S.st=s.val();if(S.st)S.st.lanes=norm(S.st.lanes);
+        // 노트북을 새로 열면 ①·②가 기본값(2학년 1라운드 A조)으로 보였다 → 처음 한 번만 지금 경기로 맞춘다(그 뒤엔 사람이 고른 대로)
+        if(!S.selInit&&S.st&&S.st.grade&&!S.st.so){S.selInit=true;$('selGrade').value=String(S.st.grade);$('selRound').value=String(S.st.round);if(S.st.round===1)$('selHeat').value=S.st.heat||'A';S.draftKey='';renderSel()}
+        renderLanes();tick();renderNext();
         const cur=S.st&&(S.st.grade+'/'+S.st.round+'/'+S.st.phase);if(cur!==prev){followState();renderResults()}});
       ref('reveal').on('value',s=>{S.reveal=s.val()||{};renderAdvHint();renderAssign()});
       ref('live').on('value',s=>{S.live=s.val()||{};renderLanes()});

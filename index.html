@@ -926,7 +926,10 @@
     if(!fb.ready||!LANE_FIXED||lg.ref)return;   // 리그는 사로가 고정된 태블릿(?lane=N)에서만 동작
     lg.ref=fb.db.ref(LG_ROOT+'/live/'+LANE_FIXED);
     fb.db.ref('.info/connected').on('value',s=>{if(s.val()===true){lg.ref.onDisconnect().update({online:false});lgPush();lgSendFinal()}});
-    fb.db.ref(LG_ROOT+'/state').on('value',s=>lgOnState(s.val()));
+    // 사격 중에 새로고침하면(당겨서 새로고침·탭 다시 열림) 쏜 발이 사라지고 빈 기록으로 덮어써 그 학급이 0점이 됐다(2026-12-17 시뮬레이션).
+    // → 새로고침 전 실시간 기록(live)을 먼저 읽어 두고(lg.prev), 같은 경기면 이어서 쏘게 한다. 읽기 전에는 아무것도 올리지 않는다.
+    let lgGo=false;const go=()=>{if(lgGo)return;lgGo=true;fb.db.ref(LG_ROOT+'/state').on('value',s=>lgOnState(s.val()))};
+    lg.ref.once('value').then(s=>{const v=s.val();if(v&&v.runId)lg.prev=v;go()},go);setTimeout(go,4000);
     // 컨트롤 타워의 [0점 추가]: 화면 밖으로 완전히 빗나가 인식되지 않은 발을 0점으로 채운다. 접속 전에 쌓인 요청은 과거 것이라 무시.
     const addsRef=fb.db.ref(LG_ROOT+'/cmds/'+LANE_FIXED+'/adds');
     addsRef.once('value').then(s=>{
@@ -945,7 +948,7 @@
     // 대회가 끝난 뒤 남은 리그 상태가 수업 시간 태블릿에 뜨지 않도록, 6시간 넘게 아무 변화가 없던 상태는 없는 것으로 본다.
     if(st&&st.at&&lgNow()-Number(st.at)>6*3600e3)st=null;
     if(st)st.lanes=lgNorm(st.lanes);
-    lg.st=st;
+    lg.st=st;lg.stSeen=true;
     const r=lg.run,mine=st&&st.lanes[LANE_FIXED];
     // 진행 중이던 리그 경기가 중지됐거나 컨트롤 타워가 다른 경기로 넘어갔으면 멈춘다(기록은 남기지 않음).
     if(r&&!r.done&&state.running&&state.matchCfg&&state.matchCfg.mode==='league'&&(!st||st.runId!==r.runId||st.phase==='stopped'))lgAbort(st&&st.phase==='stopped'?'컨트롤 타워에서 중지했어요.':'경기가 바뀌어 멈췄어요.');
@@ -961,12 +964,16 @@
     lg.pend=null;
     const practice=st.kind==='practice',rl=st.rule||{};
     lg.run={runId,kind:practice?'practice':'match',cls,startAt:st.startAt,endAt:st.endAt,per:rl.per||1,shots:rl.shots||45,team:st.teamSize||15,done:false,finishMs:null,timeUp:false,final:null};
-    if(!(state.center&&state.radius)){lg.run.failed=true;lgRender();lgPush();toast('📡 리그 경기가 시작됐지만 아직 표적 보정 전이에요 - 보정해 주세요.');return}
+    const pv=lgPrevOf(runId);
+    if(pv&&pv.done){Object.assign(lg.run,{done:true,timeUp:!!pv.timeUp,finishMs:pv.finishMs==null?null:pv.finishMs,final:lgArr(pv.shots),ended:pv.ended||0});lgRender();lgPush();return}   // 이미 끝난 경기: 최종 기록 그대로
+    if(!(state.center&&state.radius)){lg.run.failed=true;lgRender();lgPush();toast(pv?'📡 경기 중에 새로 열렸어요 - 표적을 다시 보정하면 쏜 '+lgArr(pv.shots).length+'발에 이어서 쏩니다.':'📡 리그 경기가 시작됐지만 아직 표적 보정 전이에요 - 보정해 주세요.');return}
     if(state.running)reset();   // 수업용 경기가 남아 있으면 지우고 리그 경기를 시작
     state.matchCfg={evalType:'check',mode:'league',studentId:'',cls:String(cls),teamName:'',teamKey:'',members:[],label:'',by:'league'};state.saveInfo=null;
     els.player.value=`${st.grade}-${cls}반`;els.laserColor.value='red';els.detectKind.value='laser';
     startMatch();
     state.maxShots=practice?99:lg.run.shots;   // 연습은 발수 제한 없이 시간으로만 끝난다
+    if(pv){const a=lgArr(pv.shots);state.shots=a.map(o=>({score:Number(o.si)||0,sd:o.sd!=null?Number(o.sd):Number(o.si)||0,t:Number(o.t)||0,manual:o.k==='manual',kind:o.k==='manual'?'manual':'laser',screenX:null,screenY:null,xMm:o.u!=null?o.u*80:0,yMm:o.v!=null?o.v*80:0,normalizedRadius:0,time:''}));
+      lg.run.lastT=a.length?Number(a[a.length-1].t)||0:0;lg.prev=null;if(a.length)toast('📡 새로고침 전에 쏜 '+a.length+'발을 이어서 기록합니다.')}
     state.perf={n:0,sum:0,max:0,skipped:0,frames:0};ne.stat=null;   // 이번 경기의 장면 분석 통계(lgPerf)를 새로 잰다
     // 3-2-1이 컨트롤 타워가 정한 시작 시각에 정확히 끝나도록 카운트다운 끝 시각을 다시 맞춘다(명령이 늦게 닿은 만큼 짧아짐).
     state.countdownEnd=performance.now()+Math.max(0,st.startAt-lgNow());
@@ -984,6 +991,7 @@
   function lgSched(){try{lgTick()}catch(e){console.warn(e)}const r=lg.run,st=lg.st,ref=r?r.endAt:(st&&st.endAt)||0;const rem=((ref-lgNow())%1000+1000)%1000;setTimeout(lgSched,Math.min(200,rem+4))}
   function lgTick(){
     const r=lg.run;
+    if(r&&r.failed&&!r.done&&state.center&&state.radius&&lg.st&&lg.st.runId===r.runId&&(lg.st.phase==='practice'||lg.st.phase==='shooting')&&lgNow()<r.endAt){lg.run=null;lgBegin(r.runId);return}
     if(r&&!r.done&&!r.failed&&state.running&&state.matchCfg&&state.matchCfg.mode==='league'&&lgNow()>=r.endAt){if(r.kind==='practice')lgAbort('연습 시간이 끝났어요.');else lgFinish(true)}
     lgRender();
   }
@@ -1023,8 +1031,12 @@
   function lgAbort(msg){const r=lg.run;if(r)r.done=true,r.aborted=true;reset();document.body.classList.remove('lg-on');lgRender();lgPush();if(msg)toast('📡 '+msg)}
   // 탄착 위치 u·v(과녁 반지름 = 1)도 보낸다 - 크롬북(live.html) 리그 화면의 과녁용. 한 발에 숫자 두 개라 보내는 횟수·양은 거의 그대로.
   function lgShots(){return state.shots.map(s=>{const o={si:s.score,sd:s.sd==null?s.score:s.sd,t:s.t||0};if(s.manual)o.k='manual';else{o.u=Math.round((s.xMm||0)/80*1000)/1000;o.v=Math.round((s.yMm||0)/80*1000)/1000}return o})}
+  function lgArr(x){return Array.isArray(x)?x.filter(Boolean):Object.keys(x||{}).sort((a,b)=>a-b).map(k=>x[k]).filter(Boolean)}
+  function lgPrevOf(runId){const p=lg.prev;return p&&p.runId===runId?p:null}
   function lgPayload(){
     const r=lg.run||{},live=state.matchCfg&&state.matchCfg.mode==='league';
+    const pv=lg.run?(r.failed?lgPrevOf(r.runId):null):(lg.st?lgPrevOf(lg.st.runId):null);
+    if(pv)return Object.assign({},pv,{online:true,calibrated:!!(state.center&&state.radius),failed:!!r.failed,at:firebase.database.ServerValue.TIMESTAMP});
     return{online:true,calibrated:!!(state.center&&state.radius),runId:r.runId||null,kind:r.kind||null,cls:r.cls||null,
       shots:r.final||(live?lgShots():[]),done:!!r.done&&!r.aborted,timeUp:!!r.timeUp,finishMs:r.finishMs==null?null:r.finishMs,
       failed:!!r.failed,ended:r.ended||0,perf:lgPerf(),sync:lg.offset!=null?{off:lg.offset,fbOff:Math.round(fb.offset),rtt:lg.syncRtt,jumps:lg.jumps||0,age:Math.round((Date.now()-(lg.syncAt||0))/1000)}:null,at:firebase.database.ServerValue.TIMESTAMP};
@@ -1034,7 +1046,7 @@
     // 새 인식이면 일꾼이 센 값(카메라 장면 시각으로 확인한 빠진 장면, 엔진 처리 시간)을 보낸다
     if(ne.stat){const t=ne.stat;return{engine:'new',frames:t.n,skipped:t.lost,skipNear:0,skipPct:t.n?Math.round(t.lost/t.n*1000)/10:0,avgMs:Math.round(t.engAvg*10)/10,maxMs:Math.round(t.engMax),fps:t.fps,lum:t.lum}}
     const pf=state.perf;if(!pf||!pf.frames)return null;return{frames:pf.frames,skipped:pf.skipped,skipNear:pf.skipNear||0,skipPct:Math.round(pf.skipped/pf.frames*1000)/10,avgMs:pf.n?Math.round(pf.sum/pf.n*10)/10:0,maxMs:Math.round(pf.max)}}
-  function lgPush(){if(lg.ref)lg.ref.set(lgPayload()).catch(()=>{})}
+  function lgPush(){if(lg.ref&&lg.stSeen)lg.ref.set(lgPayload()).catch(()=>{})}
   // 화면 갱신은 값이 바뀐 곳만 한다. 레이저 빛은 보통 카메라 한 장면에만 찍히는데, 0.2초마다 글자를 다시 쓰고
   // 판 크기를 재면(강제 레이아웃) 성능이 빠듯한 태블릿에서 그 장면 분석을 건너뛰어 발을 놓쳤다(같은 과녁을 찍은 6·7사로 기록 비교).
   const lgTxtCache={};
