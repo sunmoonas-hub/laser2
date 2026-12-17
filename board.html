@@ -102,6 +102,9 @@
   .rank2 .row.g1{border-color:#f5c542;background:#2a230e}.rank2 .row.g2{border-color:#c9ced6;background:#1d232d}.rank2 .row.g3{border-color:#d48a4a;background:#281b12}
   /* 1열(2~4라운드). 3·4라운드만(.fill): 줄이 화면 높이를 채우고, 학급 수가 줄면 글자·칸을 --k배(5학급 1.4, 3학급 1.8 - render에서 정함, 2라운드는 1).
      아래 여백 5vh(+화면 여백 1.6vh) = 제목 글자 위 여백(1080p에서 잰 6.6vh)과 같게. 표 너비 --W는 글자 폭 합 + 여백 48vh(가로 94vw까지) */
+  /* 2라운드(1열, 7학급): 글자 1.1배. 보너스 두 줄(점수+완료 시간)이 줄 높이를 정해서 두 줄 간격을 좁혀 자리를 만든다.
+     1라운드(2열, 12학급)는 1.06배만 해도 "1-12반"의 "반"이 잘려 그대로 둔다(1080p) */
+  .rank2.big .bo{line-height:.98}.rank2.big .bo small{line-height:1.1}.rank2.one.big .row{height:9.4vh}   /* 2라운드: 아래 여백(4vh)을 줄 높이로 나눠 씀 */
   .rank2.one{grid-template-columns:1fr}.rank2.one.fill{padding-bottom:5vh}
   .rank2.one .col{display:flex;flex-direction:column;gap:.9vh;--W:60vw;width:var(--W);margin:0 auto;--G:calc((var(--W) - .5vh - 59.6vh * var(--k)) / 6)}.rank2.one.fill .col{--W:min(94vw,calc(59.6vh * var(--k) + 48vh))}
   .rank2.one .row{height:9vh;flex:none}.rank2.one.fill .row{flex:1;height:auto;min-height:0}.rank2.one .row,.rank2.one .lb{grid-template-columns:calc(7.4vh * var(--k)) calc(16.8vh * var(--k)) calc(12.6vh * var(--k)) calc(7.4vh * var(--k)) calc(15.4vh * var(--k));justify-content:space-evenly;column-gap:0;padding:0}.rank2.one .lb{border:.25vh solid transparent;font-size:calc(1.9vh * var(--k))}   /* 1열 여백 고르게: 칸 폭 = 그 칸의 가장 넓은 글자(1080p에서 잰 값: 순위 '7위' 7.4, 학급 '1-12반' 16.7, 사격 12.6, 보너스 한 자리 '8.8' 7.4, 총점 15.3vh), 남는 폭은 왼쪽 끝·칸 사이 4곳·오른쪽 끝 6곳에 똑같이(--G) */
@@ -295,8 +298,8 @@
         const fill=R.round>=3;   // 3·4라운드만 높이 채우기(2라운드는 줄 높이 9vh 그대로)
         // 높이 채우기에선 진출선 자리를 처음부터 잡아 둔다(마지막 공개 때 줄 높이가 줄며 화면이 움찔했다)
         let h='';rows.forEach((x,i)=>{if(adv&&i===adv)h+=(allShown||fill)?`<div class="cut"${allShown?'':' style="visibility:hidden"'}>▲ 진출 (상위 ${adv}개 학급)</div>`:'';h+=cell(x,i)});
-        const kk=!fill?1:N>=6?1.15:N===5?1.4:N===4?1.6:1.8;   // 3·4라운드: 학급이 줄수록 크게(가로 폭이 허락하는 만큼)
-        put(html+`<div class="rank2 one${fill?' fill':''}" style="--k:${kk}"><div class="col">${lb}${h}</div></div>`);return;
+        const kk=!fill?1.1:N>=6?1.15:N===5?1.4:N===4?1.6:1.8;   // 3·4라운드: 학급이 줄수록 크게(가로 폭이 허락하는 만큼)
+        put(html+`<div class="rank2 one${fill?' fill':' big'}" style="--k:${kk}"><div class="col">${lb}${h}</div></div>`);return;
       }
       // 2열(1라운드, 8학급 이상): 왼쪽 1~adv위(진출), 오른쪽 나머지. 두 열 모두 adv칸으로 맞춰 줄 높이를 같게 한다
       const tr=`grid-template-rows:auto auto repeat(${adv},minmax(0,1fr))`,L=rows.slice(0,adv).map((x,i)=>cell(x,i)).join(''),Rt=rows.slice(adv).map((x,j)=>cell(x,adv+j)).join('');
