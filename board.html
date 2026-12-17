@@ -280,15 +280,16 @@
     const rows=(Array.isArray(R.rows)?R.rows:Object.values(R.rows)).filter(Boolean).sort((a,b)=>a.rank-b.rank||0);
     const N=rows.length,k=Math.min(N,st.revealStep||0),dec=R.scoring!=='int',F=C.fmt,F2=C.fmt2,adv=R.adv||0,allShown=k>=N;
     // 아래 순위부터 공개: 아래쪽 k개 행이 보인다. 방금 공개된 행은 잠깐 강조.
-    if(S.shown!==k){S.shown=k;S.newIdx=N-k;S.newUntil=Date.now()+1500}
-    const justShown=Date.now()<(S.newUntil||0)?S.newIdx:-1;
+    // 한꺼번에 공개(탈락 학급 전부 / 진출 학급 전부)하면 새로 보인 줄 모두를 강조한다
+    if(S.shown!==k){const p=S.shown==null||S.shown>k?k-1:S.shown;S.shown=k;S.newLo=N-k;S.newHi=N-p-1;S.newUntil=Date.now()+1500}
+    const isNew=i=>Date.now()<(S.newUntil||0)&&i>=S.newLo&&i<=S.newHi;
     let html=`<div class="msg" style="font-size:4.6vh">${allShown?(adv?`🎉 ${R.round+1}라운드 진출 학급`:'🏆 최종 순위'):'결과 발표'}<small style="margin-top:.5vh">${R.grade}학년 ${R.round}라운드 · 최종 점수 = 사격 점수 + 시간 보너스</small></div>`;
     // 줄 모양은 라운드와 상관없이 같다: 순위 | 학급 | 사격 점수 + 보너스(완료 시간) = 총점
     {
       const cell=(x,i)=>{if(i<N-k)return `<div class="row hid"><span class="rk">${x.rank}위</span><span class="cl">?</span><span class="sh"></span><span class="op"></span><span class="bo"></span><span class="op"></span><span class="fin">?</span></div>`;
         const tm=x.finishSec!=null?x.finishSec+'초':(x.timeUp?'시간 초과':'-');
         const md=!adv&&x.rank<=3?x.rank:0;
-        return `<div class="row${allShown&&x.advanced?' adv':''}${md?' g'+md:''}${i===justShown?' new':''}"><span class="rk">${md?`<i class="md m${md}">${md}</i>`:x.rank+'위'}${x.tie?'*':''}</span><span class="cl">${esc(R.grade+'-'+x.cls+'반')}</span><span class="sh">${F(x.shoot,dec)}</span><span class="op">+</span><span class="bo">${F2(x.bonus)}<small>(${tm})</small></span><span class="op">=</span><span class="fin">${F2(x.final)}</span></div>`};
+        return `<div class="row${allShown&&x.advanced?' adv':''}${md?' g'+md:''}${isNew(i)?' new':''}"><span class="rk">${md?`<i class="md m${md}">${md}</i>`:x.rank+'위'}${x.tie?'*':''}</span><span class="cl">${esc(R.grade+'-'+x.cls+'반')}</span><span class="sh">${F(x.shoot,dec)}</span><span class="op">+</span><span class="bo">${F2(x.bonus)}<small>(${tm})</small></span><span class="op">=</span><span class="fin">${F2(x.final)}</span></div>`};
       const lb='<div class="lb"><span>순위</span><span>학급</span><span>사격 점수</span><span></span><span>보너스</span><span></span><span>총점</span></div>';
       if(!(N>=8&&adv>0&&adv<N)){   // 1열(7학급 이하): 2열과 같은 글자 크기, 진출선 아래는 나머지
         const fill=R.round>=3;   // 3·4라운드만 높이 채우기(2라운드는 줄 높이 9vh 그대로)

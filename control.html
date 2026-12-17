@@ -148,6 +148,7 @@
         </div>
         <div class="row" style="margin-top:8px" id="revealRow" hidden>
           <button class="warn" id="revealNextBtn">다음 공개 ▶</button>
+          <button class="go" id="revealGroupBtn" hidden>탈락 학급 한번에 공개</button>
           <button id="revealAllBtn">모두 공개</button>
           <span class="small muted" id="revealInfo"></span>
         </div>
@@ -430,13 +431,17 @@
     if(R.rows.some(x=>x.tie)&&!confirm('동점 학급이 있어요(슛오프 필요). 그래도 지금 순위로 발표할까요?'))return;
     const rows=R.rows.map(x=>({cls:x.cls,heat:x.heat,lane:x.lane,n:x.n,shoot:x.shoot,finishSec:x.finishSec,bonus:x.bonus,final:x.final,rank:x.rank,tie:!!x.tie,advanced:!!x.advanced,complete:!!x.complete,timeUp:!!x.timeUp}));
     ref(`reveal/${st.grade}/${st.round}`).set({grade:st.grade,round:st.round,rows,adv:R.adv,shots:R.shots,scoring:R.cfg.scoring,at:TS()})
-      .then(()=>ref('state').update({phase:'reveal',revealKey:`${st.grade}/${st.round}`,revealStep:0,revealN:rows.length,at:TS()}))
+      .then(()=>ref('state').update({phase:'reveal',revealKey:`${st.grade}/${st.round}`,revealStep:0,revealN:rows.length,revealAdv:R.adv||0,at:TS()}))
       .then(()=>{$('runMsg').textContent='✔ 결과 발표 화면으로 바꿨어요. [다음 공개 ▶]로 아래 순위부터 공개하세요.';renderResults()})
       .catch(e=>$('runMsg').textContent='발표 실패: '+e.message);
   };
   function revealTo(step){const st=S.st;if(!st||st.phase!=='reveal')return;ref('state').update({revealStep:Math.max(0,Math.min(st.revealN||0,step)),at:TS()})}
   $('revealNextBtn').onclick=()=>revealTo((S.st.revealStep||0)+1);
   $('revealAllBtn').onclick=()=>revealTo(S.st.revealN||0);
+  // 하나씩은 오래 걸려서(7학급이면 7번) 진출이 걸린 라운드는 두 번에 공개한다: 탈락 학급 전부 → 진출 학급 전부.
+  // 결선(4라운드)은 진출이 없어(adv=0) 이 버튼을 숨기고 하나씩 공개한다.
+  const grpStep=st=>{const n=st.revealN||0,a=st.revealAdv||0,k=st.revealStep||0;return a>0&&a<n?(k<n-a?n-a:n):-1};
+  $('revealGroupBtn').onclick=()=>{const t=grpStep(S.st);if(t>=0)revealTo(t)};
 
   // 2라운드부터: 앞 라운드에서 진출한 학급을 순위대로 보여 준다(1위 학급부터 사로를 고름).
   function renderAdvHint(){
@@ -474,7 +479,7 @@
     $('revealBtn').disabled=!ready||p!=='done'||heatA;
     $('revealBtn').textContent=heatA?'결과 발표 (B조 후 합산)':'결과 발표';
     const rv=p==='reveal';$('revealRow').hidden=!rv;
-    if(rv){const k=st.revealStep||0,n=st.revealN||0;$('revealNextBtn').disabled=k>=n;$('revealAllBtn').disabled=k>=n;$('revealInfo').textContent=k>=n?`전체 공개 완료 (${n}개 학급)`:`${k}/${n} 공개 · 다음: ${n-k}위`}
+    if(rv){const k=st.revealStep||0,n=st.revealN||0;$('revealNextBtn').disabled=k>=n;$('revealAllBtn').disabled=k>=n;const a=st.revealAdv||0,g=$('revealGroupBtn');g.hidden=!(a>0&&a<n);g.disabled=k>=n;g.textContent=k<n-a?`탈락 학급 한번에 공개 (${n-a-k}개)`:`진출 학급 한번에 공개 (${n-k}개)`;$('revealInfo').textContent=k>=n?`전체 공개 완료 (${n}개 학급)`:`${k}/${n} 공개 · 다음: ${n-k}위`}
   }
 
   /* ===== ④ 사로 상태 ===== */
