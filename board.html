@@ -296,8 +296,8 @@
       const lb='<div class="lb"><span>순위</span><span>학급</span><span>사격 점수</span><span></span><span>보너스</span><span></span><span>총점</span></div>';
       if(!(N>=8&&adv>0&&adv<N)){   // 1열(7학급 이하): 2열과 같은 글자 크기, 진출선 아래는 나머지
         const fill=R.round>=3;   // 3·4라운드만 높이 채우기(2라운드는 줄 높이 9vh 그대로)
-        // 높이 채우기에선 진출선 자리를 처음부터 잡아 둔다(마지막 공개 때 줄 높이가 줄며 화면이 움찔했다)
-        let h='';rows.forEach((x,i)=>{if(adv&&i===adv)h+=(allShown||fill)?`<div class="cut"${allShown?'':' style="visibility:hidden"'}>▲ 진출 (상위 ${adv}개 학급)</div>`:'';h+=cell(x,i)});
+        // 진출선 자리를 처음부터 잡아 둔다(채우기에선 마지막 공개 때 줄 높이가 줄며 움찔했고, 2라운드는 공개 중에 아래가 57px 비었다 - 1080p)
+        let h='';rows.forEach((x,i)=>{if(adv&&i===adv)h+=`<div class="cut"${allShown?'':' style="visibility:hidden"'}>▲ 진출 (상위 ${adv}개 학급)</div>`;h+=cell(x,i)});
         const kk=!fill?1.1:N>=6?1.15:N===5?1.4:N===4?1.6:1.8;   // 3·4라운드: 학급이 줄수록 크게(가로 폭이 허락하는 만큼)
         put(html+`<div class="rank2 one${fill?' fill':' big'}" style="--k:${kk}"><div class="col">${lb}${h}</div></div>`);return;
       }
