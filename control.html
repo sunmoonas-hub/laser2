@@ -63,7 +63,7 @@
   @media(max-width:600px){.lanebtns{grid-template-columns:repeat(4,minmax(0,1fr))}}
   .lb{min-height:72px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:4px}
   .lb .ln{font-size:.78rem;color:var(--cyan)}
-  .lb .lc{font-size:1.05rem;font-weight:900}
+  .lb .lc{font-size:1.05rem;font-weight:900;white-space:nowrap;letter-spacing:-.04em}
   .lb.empty .lc{color:var(--dim);font-weight:700}
   .lb.target{border-color:var(--cyan);box-shadow:0 0 0 2px #29e7d655 inset}
   .sobar{background:#2a1e05;border:1px solid var(--gold);color:var(--gold);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-weight:800;font-size:.88rem}
@@ -223,7 +223,16 @@
   }
   function nextPick(){const used=new Set(Object.values(S.draft).map(Number));const x=candidates().find(x=>!used.has(x.c));return x?x.c:null}
   // 고치는 중(dirty)이 아니면, 학년·라운드·조가 바뀌거나 저장값이 바뀔 때 저장된 배정으로 다시 불러온다(슛오프 배정 중엔 그대로).
-  function loadDraft(){if(S.so)return;const {g,r,h}=sel(),key=g+'/'+r+'/'+h;if(key!==S.draftKey||!S.dirty){S.draft=curAssign();S.draftKey=key;S.dirty=false;S.pick=nextPick()}}
+  function loadDraft(){if(S.so)return;const {g,r,h}=sel(),key=g+'/'+r+'/'+h;if(key!==S.draftKey||!S.dirty){const cur=curAssign();S.draft=Object.keys(cur).length?cur:keepLanes(g,r);S.draftKey=key;S.dirty=false;S.pick=nextPick()}}
+  // 3라운드부터는 사로를 바꾸지 않는다: 앞 라운드에서 쏜 사로에 진출 학급을 그대로 둔다(2라운드는 1위부터 사로를 고름).
+  function keepLanes(g,r){
+    if(r<3)return {};
+    const prevLanes=norm(S.heats[g]&&S.heats[g][r-1]&&S.heats[g][r-1].A),prev=S.reveal&&S.reveal[g]&&S.reveal[g][r-1];
+    if(!prev||!prev.rows)return {};
+    const adv=new Set((Array.isArray(prev.rows)?prev.rows:Object.values(prev.rows)).filter(x=>x&&x.advanced).map(x=>Number(x.cls))),out={};
+    Object.entries(prevLanes).forEach(([l,c])=>{if(adv.has(Number(c)))out[l]=Number(c)});
+    return out;
+  }
   function renderAssign(){
     loadDraft();
     const {g}=sel(),cands=candidates(),byCls={};Object.entries(S.draft).forEach(([l,c])=>byCls[c]=l);
@@ -282,7 +291,7 @@
     }
     const x=rule(r);
     ref(heatKey(g,r,h)).set(out).then(()=>ref('state').set({grade:g,round:r,heat:h,phase:'idle',lanes:out,rule:x,scoring:S.set.scoring,bonus:S.set.bonus,teamSize:S.set.teamSize,missLimit:miss,runId:null,kind:null,startAt:null,endAt:null,at:TS()}))
-      .then(()=>{S.dirty=false;$('assignMsg').textContent=`✔ ${g}학년 ${r}라운드${r===1?' '+h+'조':''}로 준비했어요. 태블릿에 학급이 표시됩니다.`})
+      .then(()=>{S.dirty=false;$('runMsg').textContent='';$('assignMsg').textContent=`✔ ${g}학년 ${r}라운드${r===1?' '+h+'조':''}로 준비했어요. 태블릿에 학급이 표시됩니다.`})
       .catch(e=>$('assignMsg').textContent='실패: '+e.message);
   };
   function begin(kind){
@@ -417,7 +426,7 @@
   function nextOf(){const st=S.st;if(!st||!st.grade||st.so)return null;if(st.round===1&&st.heat==='A')return{g:st.grade,r:1,h:'B'};if(st.round<4)return{g:st.grade,r:st.round+1,h:'A'};return null}
   function renderNext(){const n=nextOf();$('nextBtn').disabled=!n;$('nextLbl').textContent=n?`→ ${n.g}학년 ${n.r}라운드${n.r===1?' '+n.h+'조':''}`:'(지금 경기가 정해지면 다음 경기로 넘어갈 수 있어요)'}
   $('nextBtn').onclick=()=>{const n=nextOf();if(!n)return;S.so=null;$('selGrade').value=String(n.g);$('selRound').value=String(n.r);$('selHeat').value=n.h;S.draftKey='';S.dirty=false;renderSel();
-    $('assignMsg').textContent=n.r>1?'진출 학급이 1위부터 순서대로 골라져요. 학급이 고른 사로를 차례로 누른 뒤 [이 경기로 준비 ▶].':'배정을 확인하고 [이 경기로 준비 ▶].';
+    $('assignMsg').textContent=n.r>=3?`진출 학급을 ${n.r-1}라운드에서 쏜 사로에 그대로 넣어 뒀어요. 확인하고 [이 경기로 준비 ▶].`:n.r>1?'진출 학급이 1위부터 순서대로 골라져요. 학급이 고른 사로를 차례로 누른 뒤 [이 경기로 준비 ▶].':'배정을 확인하고 [이 경기로 준비 ▶].';
     if(n.r>1&&!(S.reveal&&S.reveal[n.g]&&S.reveal[n.g][n.r-1]))$('assignMsg').textContent='⚠ 앞 라운드 결과 발표 기록이 없어 진출 학급을 모르겠어요. 먼저 [결과 발표]를 하세요.'};
 
   // [결과 발표]: 계산한 순위를 reveal/{학년}/{라운드}에 고정해 두고, 전광판은 revealStep만큼 아래 순위부터 하나씩 공개한다.
@@ -451,7 +460,7 @@
     const prev=S.reveal&&S.reveal[g]&&S.reveal[g][r-1];
     if(!prev||!prev.rows){el.innerHTML=`<span class="muted">${r-1}라운드 결과 발표 기록이 아직 없어요.</span>`;return}
     const list=(Array.isArray(prev.rows)?prev.rows:Object.values(prev.rows)).filter(x=>x&&x.advanced).sort((a,b)=>a.rank-b.rank);
-    el.innerHTML=`<b style="color:var(--cyan)">${r-1}라운드 진출 (1위부터 사로 선택)</b><br>`+list.map(x=>`${x.rank}위 ${esc(clsName(g,x.cls))}`).join(' → ');
+    el.innerHTML=`<b style="color:var(--cyan)">${r-1}라운드 진출 ${r>=3?'(앞 라운드 사로 그대로)':'(1위부터 사로 선택)'}</b><br>`+list.map(x=>`${x.rank}위 ${esc(clsName(g,x.cls))}`).join(' → ');
   }
   function allDone(st){const ls=Object.keys(st.lanes||{});return ls.length&&ls.every(l=>{const v=S.live[l];return v&&v.runId===st.runId&&v.done})}
 
