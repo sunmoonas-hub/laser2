@@ -27,7 +27,7 @@
   .main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
   @media (max-width:700px){.main{grid-template-columns:1fr}}
   .stagebox{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
-  .stagebox video,.stagebox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .stagebox video,.stagebox canvas{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain}
   #ov{touch-action:none}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
   .big{font-size:3rem;font-weight:900;line-height:1;color:var(--lime)}
@@ -35,9 +35,11 @@
   .stat{font-size:.85rem;line-height:1.6}
   .bad{color:var(--red);font-weight:900}.good{color:var(--lime);font-weight:900}
   #log{white-space:pre-wrap;font-size:.78rem;color:var(--muted);max-height:110px;overflow:auto}
-  #screen{position:fixed;inset:0;background:#02060c}
+  #screen{position:fixed;top:0;left:0;width:100%;height:100%;background:#02060c}
   #screen canvas{width:100%;height:100%;display:block}
-  #bar{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);display:flex;gap:8px}
+  #bar{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);white-space:nowrap}
+  #bar button{margin:0 4px}
+  #bar button:focus{outline:4px solid var(--gold)}
 </style>
 </head>
 <body>
@@ -74,38 +76,50 @@
   </div>
 </div>
 <script>
+/* ---------- 빔프로젝터 화면 ----------
+   빔프로젝터 내장 브라우저는 구형일 수 있다. 최신 문법이 하나라도 있으면 스크립트 전체가 멈춰 화면이 안 바뀌므로,
+   이 부분만 따로 떼어 구형 문법(var·function)으로 쓴다. 카메라 쪽 스크립트가 멈춰도 이 화면은 뜬다. */
+(function(){
+  if(!/[?&]screen=1/.test(location.search))return;
+  var $=function(id){return document.getElementById(id)};
+  $('cam').style.display='none';$('screen').removeAttribute('hidden');
+  var SPOTS=[[.5,.5],[.15,.2],[.85,.2],[.15,.8],[.85,.8]];   // 아래 카메라 스크립트의 SPOTS와 같은 값
+  var c=$('sc'),x=c.getContext('2d'),bar=$('bar'),mode='still',hideAt=0,i;
+  function size(){c.width=window.innerWidth;c.height=window.innerHeight}
+  function wake(){bar.style.display='';document.body.style.cursor='';hideAt=Date.now()+6000}
+  size();wake();window.addEventListener('resize',size);
+  // 리모컨 방향키(keydown)로도 버튼이 다시 나오게 한다
+  var evs=['mousemove','mousedown','touchstart','keydown'];for(i=0;i<evs.length;i++)window.addEventListener(evs[i],wake);
+  $('fsBtn').onclick=function(){var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(f){var p=f.call(d);if(p&&p['catch'])p['catch'](function(){})}};
+  var bs=document.querySelectorAll('[data-mode]');for(i=0;i<bs.length;i++)bs[i].onclick=function(){mode=this.getAttribute('data-mode')};
+  function corner(px,py,sx,sy,L){x.beginPath();x.moveTo(px+sx*L,py);x.lineTo(px,py);x.lineTo(px,py+sy*L);x.stroke()}
+  function ring(a,b,r){x.beginPath();x.arc(a,b,r,0,7);x.stroke()}
+  // 빨강은 레이저와 헷갈리므로 쓰지 않는다. 배경은 어둡게, 표적은 파랑·초록 계열로.
+  function loop(){
+    var t=Date.now()%1e7,W=c.width,H=c.height,m=Math.min(W,H),L=m*.09,o,k,cx,cy,p;
+    x.fillStyle='#02060c';x.fillRect(0,0,W,H);
+    x.strokeStyle='#3fc4b8';x.lineWidth=Math.max(4,m*.008);o=x.lineWidth/2;
+    corner(o,o,1,1,L);corner(W-o,o,-1,1,L);corner(W-o,H-o,-1,-1,L);corner(o,H-o,1,-1,L);
+    for(k=0;k<SPOTS.length;k++){
+      cx=(SPOTS[k][0]+(mode==='still'?0:Math.sin(t/900+k)*.08))*W;cy=SPOTS[k][1]*H;
+      x.strokeStyle='#2f7fb0';x.lineWidth=m*.006;ring(cx,cy,m*.07);ring(cx,cy,m*.045);ring(cx,cy,m*.02);
+      p=((t+k*350)%1750)/500;
+      if(mode==='fx'&&p<1){x.strokeStyle='rgba(150,215,235,'+(1-p).toFixed(3)+')';x.lineWidth=m*.012;ring(cx,cy,m*(.03+.09*p))}
+    }
+    if(Date.now()>hideAt&&bar.style.display!=='none'){bar.style.display='none';document.body.style.cursor='none'}
+    window.requestAnimationFrame(loop);
+  }
+  loop();
+})();
+</script>
+<script>
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
   // 시험용 표적 다섯 개의 자리(게임 화면 비율 좌표). 두 화면이 같은 값을 써서 조준 오차를 잰다.
   const SPOTS=[[.5,.5],[.15,.2],[.85,.2],[.15,.8],[.85,.8]];
 
-  /* ---------- 빔프로젝터 화면 ---------- */
-  if(new URLSearchParams(location.search).get('screen')){
-    $('cam').hidden=true;$('screen').hidden=false;
-    const c=$('sc'),x=c.getContext('2d');let mode='still',hideAt=0;
-    const size=()=>{c.width=innerWidth;c.height=innerHeight};size();addEventListener('resize',size);
-    const wake=()=>{$('bar').hidden=false;document.body.style.cursor='';hideAt=performance.now()+4000};
-    addEventListener('pointermove',wake);addEventListener('pointerdown',wake);wake();
-    $('fsBtn').onclick=()=>document.documentElement.requestFullscreen().catch(()=>{});
-    document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode});
-    // 빨강은 레이저와 헷갈리므로 쓰지 않는다. 배경은 어둡게, 표적은 파랑·초록 계열로.
-    const loop=t=>{
-      const W=c.width,H=c.height,m=Math.min(W,H),L=m*.09;
-      x.fillStyle='#02060c';x.fillRect(0,0,W,H);
-      x.strokeStyle='#3fc4b8';x.lineWidth=Math.max(4,m*.008);const o=x.lineWidth/2;
-      for(const [px,py,sx,sy] of [[o,o,1,1],[W-o,o,-1,1],[W-o,H-o,-1,-1],[o,H-o,1,-1]]){x.beginPath();x.moveTo(px+sx*L,py);x.lineTo(px,py);x.lineTo(px,py+sy*L);x.stroke()}
-      SPOTS.forEach(([u,v],i)=>{
-        const dx=mode==='still'?0:Math.sin(t/900+i)*.08,cx=(u+dx)*W,cy=v*H;
-        x.strokeStyle='#2f7fb0';x.lineWidth=m*.006;
-        for(const r of [.07,.045,.02]){x.beginPath();x.arc(cx,cy,m*r,0,7);x.stroke()}
-        if(mode==='fx'){const p=((t+i*350)%1750)/500;if(p<1){x.strokeStyle=`rgba(150,215,235,${1-p})`;x.lineWidth=m*.012;x.beginPath();x.arc(cx,cy,m*(.03+.09*p),0,7);x.stroke()}}
-      });
-      if(t>hideAt&&!$('bar').hidden){$('bar').hidden=true;document.body.style.cursor='none'}
-      requestAnimationFrame(loop);
-    };requestAnimationFrame(loop);
-    return;
-  }
+  if(/[?&]screen=1/.test(location.search))return;   // 빔프로젝터 화면은 위 스크립트가 맡는다
 
   /* ---------- 카메라 기기 ---------- */
   const ENGINE_VER='20261127d';   // index.html·enginelab.html과 같은 엔진 판번호
