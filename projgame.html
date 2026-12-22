@@ -21,7 +21,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="bar"><button id="startBtn">시작</button><button id="fsBtn">전체화면</button></div>
+<div id="bar"><button id="startBtn">1인용 시작</button><button id="start2Btn">2인용 시작</button><button id="fsBtn">전체화면</button></div>
 <script>
 (function(){
   'use strict';
@@ -31,12 +31,17 @@
   var ICE='#c4e4f2',SKY='#5fb4e6',BLUE='#2f7fb0',DIM='#4d6f88',BG='#02060c';
   // r: 화면 짧은 변 대비 반지름, life: 떠 있는 시간(ms), move: 움직이는 거리(화면 비율)
   var KINDS=[{r:.115,pt:10,life:3400,move:.12,w:5},{r:.085,pt:20,life:2900,move:.28,w:4},{r:.058,pt:50,life:2500,move:.42,w:2}];
-  var START={u:.5,v:.55,r:.15};
+  // 첫 화면과 끝 화면에서 쏘아 고르는 단추 표적
+  var READY=[{u:.32,v:.55,r:.15,label:'1인용',h:.07,mode:1},{u:.68,v:.55,r:.15,label:'2인용',h:.07,mode:2}];
+  var END=[{u:.5,v:.8,r:.14,label:'다시',h:.075,mode:0},{u:.8,v:.8,r:.12,label:'처음으로',h:.036,mode:-1}];
   var $=function(id){return document.getElementById(id)},c=$('c'),x=c.getContext('2d'),bar=$('bar');
-  var G={state:'ready',at:Date.now(),targets:[],fx:[],score:0,shots:0,hits:0,combo:0,maxCombo:0,next:0,best:0,newBest:false,cam:false,net:'연결 중',offset:0,lags:[],lastSec:-1};
+  var G={state:'ready',at:Date.now(),mode:1,p:[player(),player()],fx:[],next:0,base:null,best:0,newBest:false,cam:false,net:'연결 중',offset:0,lags:[],lastSec:-1};
   try{G.best=Number(localStorage.getItem('projgameBest'))||0}catch(e){}
   function now(){return Date.now()}
-  function set(s){G.state=s;G.at=now()}
+  function player(){return{targets:[],score:0,shots:0,hits:0,combo:0,maxCombo:0}}
+  function set(s){G.state=s;G.at=now();tell()}
+  // 태블릿에 알림: 2인용을 하는 동안만 화면 좌우를 따로 읽는다(둘이 동시에 쏴도 두 발 다 잡히게)
+  function tell(){if(G.base)G.base.child('players').set(G.mode===2&&(G.state==='count'||G.state==='play')?2:1)['catch'](fail)}
   function rnd(a,b){return a+Math.random()*(b-a)}
 
   /* ---------- 소리 ---------- */
@@ -51,46 +56,51 @@
   }
 
   /* ---------- 진행 ---------- */
-  function start(){
+  function start(mode){
     if(G.state==='count'||G.state==='play')return;
-    G.targets=[];G.fx=[];G.score=G.shots=G.hits=G.combo=G.maxCombo=0;G.newBest=false;G.lastSec=-1;set('count');
+    G.mode=mode;G.p=[player(),player()];G.fx=[];G.newBest=false;G.lastSec=-1;set('count');
   }
+  function buttons(){return G.state==='ready'?READY:G.state==='end'&&now()-G.at>2500?END:[]}
   function finish(){
-    set('end');G.targets=[];if(G.score>G.best){G.best=G.score;G.newBest=true;try{localStorage.setItem('projgameBest',String(G.best))}catch(e){}}
+    set('end');if(G.mode===1&&G.p[0].score>G.best){G.best=G.p[0].score;G.newBest=true;try{localStorage.setItem('projgameBest',String(G.best))}catch(e){}}
     tone(520,520,180,'triangle',.3);tone(660,660,180,'triangle',.3,180);tone(880,880,420,'triangle',.3,360);
   }
   function posAt(t,ms){var p=Math.max(0,Math.min(1,(ms-t.born)/t.life));return{u:t.u0+(t.u1-t.u0)*p,v:t.v0+(t.v1-t.v0)*p}}
+  // 2인용은 왼쪽 절반에서 자리를 정하고 오른쪽에 거울처럼 똑같이 낸다 → 같은 표적이 같은 때에 나와 공평하다
   function spawn(ms){
     var i,k=0,n=0,sum=0,t,q,ok,tries,a;for(i=0;i<KINDS.length;i++)sum+=KINDS[i].w;n=Math.random()*sum;while(n>KINDS[k].w){n-=KINDS[k].w;k++}
-    var K=KINDS[k],asp=c.width/c.height,ru=asp>1?K.r/asp:K.r,rv=asp>1?K.r:K.r*asp,U0=.06+ru,U1=.94-ru,V0=.17+rv,V1=.93-rv;
+    var K=KINDS[k],asp=c.width/c.height,ru=asp>1?K.r/asp:K.r,rv=asp>1?K.r:K.r*asp,two=G.mode===2,L=G.p[0].targets,U0=.06+ru,U1=(two?.47:.94)-ru,mv=two?.5:1,V0=.17+rv,V1=.93-rv;
     for(tries=0;tries<12;tries++){
       a=Math.random()*6.283;t={k:K,born:ms,life:K.life,u0:rnd(U0,U1),v0:rnd(V0,V1),hit:0};
-      t.u1=Math.max(U0,Math.min(U1,t.u0+Math.cos(a)*K.move));t.v1=Math.max(V0,Math.min(V1,t.v0+Math.sin(a)*K.move));
-      ok=true;for(i=0;i<G.targets.length;i++){q=posAt(G.targets[i],ms);if(!G.targets[i].hit&&dist(q.u,q.v,t.u0,t.v0)<G.targets[i].k.r+K.r+.03)ok=false}
-      if(ok){G.targets.push(t);return}
+      t.u1=Math.max(U0,Math.min(U1,t.u0+Math.cos(a)*K.move*mv));t.v1=Math.max(V0,Math.min(V1,t.v0+Math.sin(a)*K.move));
+      ok=true;for(i=0;i<L.length;i++){q=posAt(L[i],ms);if((two||!L[i].hit)&&dist(q.u,q.v,t.u0,t.v0)<L[i].k.r+K.r+.03)ok=false}
+      if(ok){L.push(t);if(two)G.p[1].targets.push({k:K,born:ms,life:K.life,u0:1-t.u0,v0:t.v0,u1:1-t.u1,v1:t.v1,hit:0});return}
     }
   }
   // 화면 짧은 변을 1로 본 거리
   function dist(u1,v1,u2,v2){var m=Math.min(c.width,c.height),dx=(u1-u2)*c.width/m,dy=(v1-v2)*c.height/m;return Math.sqrt(dx*dx+dy*dy)}
   // lag: 쏜 순간부터 지금까지 걸린 시간. 그만큼 과거의 표적 자리와 비교해, 움직이는 표적도 겨눈 대로 맞게 한다.
   function shoot(u,v,lag){
-    var ms=now(),then=ms-lag,i,t,p,d,best=null,bd=9;
-    if(G.state==='ready'||(G.state==='end'&&ms-G.at>2500)){
-      if(dist(u,v,START.u,G.state==='end'?.8:START.v)<=START.r*1.1){boom(START.u,G.state==='end'?.8:START.v,START.r,'');tone(700,1400,160,'square',.2);start()}else puff(u,v);
-      return;
+    var ms=now(),then=ms-lag,i,t,p,d,best=null,bd=9,B=buttons(),P=G.p[G.mode===2&&u>=.5?1:0];
+    if(B.length){
+      for(i=0;i<B.length;i++){
+        t=B[i];if(dist(u,v,t.u,t.v)>t.r*1.1)continue;
+        tone(700,1400,160,'square',.2);if(t.mode<0)set('ready');else start(t.mode||G.mode);boom(t.u,t.v,t.r,'');return;
+      }
+      puff(u,v);return;
     }
     if(G.state!=='play')return;
-    G.shots++;
-    for(i=0;i<G.targets.length;i++){
-      t=G.targets[i];if(t.hit||then<t.born-50||then>t.born+t.life+50)continue;
+    P.shots++;
+    for(i=0;i<P.targets.length;i++){
+      t=P.targets[i];if(t.hit||then<t.born-50||then>t.born+t.life+50)continue;
       p=posAt(t,then);d=dist(u,v,p.u,p.v);if(d<=t.k.r*1.12&&d<bd){bd=d;best=t}
     }
-    if(!best){G.combo=0;puff(u,v);tone(170,90,120,'sine',.25);return}
-    best.hit=ms;G.hits++;G.combo++;if(G.combo>G.maxCombo)G.maxCombo=G.combo;
-    var mul=mult(),pt=best.k.pt*mul;G.score+=pt;p=posAt(best,ms);boom(p.u,p.v,best.k.r,'+'+pt);
-    tone(500+Math.min(G.combo,12)*45,1300+Math.min(G.combo,12)*60,130,'square',.18);tone(220,60,180,'sawtooth',.16);
+    if(!best){P.combo=0;puff(u,v);tone(170,90,120,'sine',.25);return}
+    best.hit=ms;P.hits++;P.combo++;if(P.combo>P.maxCombo)P.maxCombo=P.combo;
+    var mul=mult(P),pt=best.k.pt*mul;P.score+=pt;p=posAt(best,ms);boom(p.u,p.v,best.k.r,'+'+pt);
+    tone(500+Math.min(P.combo,12)*45,1300+Math.min(P.combo,12)*60,130,'square',.18);tone(220,60,180,'sawtooth',.16);
   }
-  function mult(){return Math.min(3,1+Math.floor(G.combo/5))}   // 5연속 2배, 10연속 3배
+  function mult(P){return Math.min(3,1+Math.floor(P.combo/5))}   // 5연속 2배, 10연속 3배
   function boom(u,v,r,txt){G.fx.push({t:now(),u:u,v:v,r:r,txt:txt,hit:true})}
   function puff(u,v){G.fx.push({t:now(),u:u,v:v,r:.03,txt:'',hit:false})}
 
@@ -106,11 +116,13 @@
     if(label)txt(label,u,v,h,ICE);
   }
   function draw(){
-    var ms=now(),W=c.width,H=c.height,m=Math.min(W,H),L=m*.11,o,i,t,p,q,k,left;
+    var ms=now(),W=c.width,H=c.height,m=Math.min(W,H),L=m*.11,two=G.mode===2,o,i,j,t,p,q,k,left,P,B;
     x.fillStyle=BG;x.fillRect(0,0,W,H);
     // 모서리 표시: 색·크기를 projlab.html?screen=1과 같게 둔다(태블릿이 이 초록색으로 모서리를 자동으로 찾는다)
     x.strokeStyle='#00b84a';x.lineWidth=Math.max(6,m*.016);o=x.lineWidth/2;corner(o,o,1,1,L);corner(W-o,o,-1,1,L);corner(W-o,H-o,-1,-1,L);corner(o,H-o,1,-1,L);
+    if(two&&(G.state==='count'||G.state==='play')){x.strokeStyle='#1c3a52';x.lineWidth=m*.006;x.beginPath();x.moveTo(W/2,H*.17);x.lineTo(W/2,H);x.stroke()}
     if(G.state==='count'){
+      if(two){txt('1번',.25,.5,.12,SKY);txt('2번',.75,.5,.12,SKY);txt('자기 쪽 표적만 쏘세요',.5,.09,.05,ICE)}
       left=3-Math.floor((ms-G.at)/800);if(left<=0){set('play');G.next=ms;tone(900,900,300,'square',.2)}
       else{txt(String(left),.5,.5,.32,ICE);if(left!==G.lastSec){G.lastSec=left;tone(520,520,120,'square',.18)}}
     }
@@ -119,22 +131,30 @@
       if(left<=0)finish();
       else{
         // 갈수록 빨리, 많이 나온다: 간격 1000→520ms, 동시에 3→5개
-        k=0;for(i=G.targets.length-1;i>=0;i--){t=G.targets[i];if((t.hit&&ms-t.hit>50)||ms>t.born+t.life+900)G.targets.splice(i,1);else if(!t.hit&&ms<t.born+t.life)k++}   // 사라진 뒤 0.9초는 늦게 도착한 발의 판정용으로 남긴다
-        if(ms>=G.next&&k<3+Math.floor(p*2.99)&&left>900){spawn(ms);G.next=ms+1000-480*p}
-        for(i=0;i<G.targets.length;i++){t=G.targets[i];if(t.hit||ms>t.born+t.life)continue;q=posAt(t,ms);k=Math.min(1,(ms-t.born)/140,(t.born+t.life-ms)/140);disc(q.u,q.v,t.k.r*Math.max(.05,k),k>=1?String(t.k.pt):'',t.k.r*.62)}
-        txt(String(G.score),.1,.09,.085,ICE,'left');txt(String(Math.ceil(left/1000)),.5,.09,.1,left<10000?ICE:SKY);
-        if(G.combo>=2)txt(G.combo+'연속'+(mult()>1?' ×'+mult():''),.9,.09,.06,SKY,'right');
+        // 2인용은 맞힌 표적도 수명이 끝날 때까지 센다 → 누가 잘 맞히든 양쪽에 나오는 표적이 똑같다. 화면이 절반이라 3→4개
+        k=0;for(j=0;j<(two?2:1);j++)for(P=G.p[j],i=P.targets.length-1;i>=0;i--){t=P.targets[i];if((!two&&t.hit&&ms-t.hit>50)||ms>t.born+t.life+900)P.targets.splice(i,1);else if(!j&&(two||!t.hit)&&ms<t.born+t.life)k++}   // 사라진 뒤 0.9초는 늦게 도착한 발의 판정용으로 남긴다
+        if(ms>=G.next&&k<3+Math.floor(p*(two?1.99:2.99))&&left>900){spawn(ms);G.next=ms+1000-480*p}
+        for(j=0;j<(two?2:1);j++)for(P=G.p[j],i=0;i<P.targets.length;i++){t=P.targets[i];if(t.hit||ms>t.born+t.life)continue;q=posAt(t,ms);k=Math.min(1,(ms-t.born)/140,(t.born+t.life-ms)/140);disc(q.u,q.v,t.k.r*Math.max(.05,k),k>=1?String(t.k.pt):'',t.k.r*.62)}
+        txt(String(G.p[0].score),.1,.09,.085,ICE,'left');txt(String(Math.ceil(left/1000)),.5,.09,.1,left<10000?ICE:SKY);
+        if(two)txt(String(G.p[1].score),.9,.09,.085,ICE,'right');
+        for(j=0;j<(two?2:1);j++){P=G.p[j];if(P.combo>=2)txt(P.combo+'연속'+(mult(P)>1?' ×'+mult(P):''),two?(j?.68:.32):.9,.09,two?.045:.06,SKY,two?'center':'right')}
       }
     }
     if(G.state==='ready'){
       txt('60초 표적 맞히기',.5,.16,.11,ICE);txt('작을수록 높은 점수 · 5연속 2배, 10연속 3배',.5,.28,.042,SKY);
-      disc(START.u,START.v,START.r,'START',.075);txt('START를 쏘면 시작합니다',.5,.78,.045,ICE);if(G.best)txt('최고 기록 '+G.best,.5,.85,.042,SKY);
+      txt('1인용이나 2인용을 쏘면 시작합니다',.5,.78,.045,ICE);if(G.best)txt('1인용 최고 기록 '+G.best,.5,.85,.042,SKY);
     }
-    if(G.state==='end'){
-      txt(G.newBest?'최고 기록!':'끝!',.5,.13,.08,SKY);txt(G.score+'점',.5,.29,.18,ICE);
-      txt('명중 '+G.hits+' / '+G.shots+'발 · 명중률 '+(G.shots?Math.round(G.hits/G.shots*100):0)+'% · 최대 '+G.maxCombo+'연속',.5,.45,.045,SKY);txt('최고 기록 '+G.best,.5,.53,.042,DIM);
-      if(ms-G.at>2500)disc(.5,.8,START.r,'다시',.075);
+    if(G.state==='end'&&two){
+      P=G.p[0].score-G.p[1].score;txt(P?(P>0?'1번':'2번')+' 승리!':'무승부!',.5,.15,.13,ICE);
+      for(j=0;j<2;j++){t=G.p[j];q=j?.75:.25;k=j?P<=0:P>=0;txt((j+1)+'번',q,.29,.055,SKY);txt(t.score+'점',q,.41,.13,k?ICE:DIM);
+        txt('명중 '+t.hits+' / '+t.shots+'발 · '+(t.shots?Math.round(t.hits/t.shots*100):0)+'%',q,.52,.04,SKY);txt('최대 '+t.maxCombo+'연속',q,.58,.04,SKY)}
     }
+    if(G.state==='end'&&!two){
+      P=G.p[0];
+      txt(G.newBest?'최고 기록!':'끝!',.5,.13,.08,SKY);txt(P.score+'점',.5,.29,.18,ICE);
+      txt('명중 '+P.hits+' / '+P.shots+'발 · 명중률 '+(P.shots?Math.round(P.hits/P.shots*100):0)+'% · 최대 '+P.maxCombo+'연속',.5,.45,.045,SKY);txt('최고 기록 '+G.best,.5,.53,.042,DIM);
+    }
+    B=buttons();for(i=0;i<B.length;i++)disc(B[i].u,B[i].v,B[i].r,B[i].label,B[i].h);
     for(i=G.fx.length-1;i>=0;i--){
       t=G.fx[i];p=(ms-t.t)/(t.hit?450:300);if(p>=1){G.fx.splice(i,1);continue}
       x.globalAlpha=1-p;x.strokeStyle=t.hit?ICE:DIM;x.lineWidth=m*(t.hit?.012:.006);
@@ -157,16 +177,17 @@
   window.addEventListener('mousedown',wakeAudio);window.addEventListener('keydown',wakeAudio);window.addEventListener('touchend',wakeAudio);
   window.addEventListener('resize',size);
   c.addEventListener('mousedown',function(e){shoot(e.clientX/window.innerWidth,e.clientY/window.innerHeight,0)});   // 총 없이 시험할 때는 마우스로 쏜다
-  $('startBtn').onclick=start;
+  $('startBtn').onclick=function(){start(1)};$('start2Btn').onclick=function(){start(2)};
   $('fsBtn').onclick=function(){var d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen,p;if(f){p=f.call(d);if(p&&p['catch'])p['catch'](function(){})}};
 
   /* ---------- 태블릿에서 온 탄착 ---------- */
   function connect(){
     var F=window.LASER_CONFIG&&window.LASER_CONFIG.FIREBASE;if(!F||!window.firebase){G.net='연결 안 됨(새로고침 필요)';return}
     firebase.initializeApp(F);var db=firebase.database(),base=db.ref(PATH);
-    db.ref('.info/connected').on('value',function(s){G.net=s.val()?'연결됨':'연결 중'});
+    db.ref('.info/connected').on('value',function(s){G.net=s.val()?'연결됨':'연결 중';if(s.val())arm()});
     db.ref('.info/serverTimeOffset').on('value',function(s){G.offset=Number(s.val())||0});
     firebase.auth().signInAnonymously().then(function(){
+      G.base=base;arm();
       base.child('cam').on('value',function(s){G.cam=!!s.val()},fail);
       return base.child('shots').remove().then(function(){   // 화면을 켜기 전에 쌓인 발은 버린다
         base.child('shots').on('child_added',function(s){
@@ -178,6 +199,8 @@
       });
     })['catch'](fail);
   }
+  // 인터넷이 끊기면 서버가 players를 지우므로, 다시 붙을 때마다 새로 알린다
+  function arm(){if(G.base){G.base.child('players').onDisconnect().remove();tell()}}
   function fail(e){G.net='오류: '+((e&&e.message)||e)}
   window.__game=G;G.posAt=posAt;   // 진단용
   size();wake();draw();connect();

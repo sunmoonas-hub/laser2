@@ -250,9 +250,11 @@
     // 엔진은 타원 표적을 받는다. 네 모서리가 모두 감지 범위(반지름의 1.8배)에 들어오는 타원을 넘긴다.
     const target={cx:(x0+x1)/2,cy:(y0+y1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2,angle:0};
     S.cap=S.track.clone();const rd=new MediaStreamTrackProcessor({track:S.cap}).readable;
-    S.worker=new Worker('engine/proj-worker.js?v='+ENGINE_VER);S.worker.onmessage=onMsg;S.worker.onerror=e=>log('일꾼 오류: '+(e.message||e));
+    // 2인용 때 좌우를 나눌 가운데 선(게임 좌표 u=0.5)을 카메라 좌표의 직선 a*x+b*y+c=0 으로. 음수 쪽이 왼쪽이 되게 부호를 맞춘다.
+    const H=S.H,sg=Math.sign(H[6]*target.cx+H[7]*target.cy+1),mid=[H[0]-H[6]/2,H[1]-H[7]/2,H[2]-.5].map(k=>k*sg);
+    S.worker=new Worker('engine/proj-worker.js?v='+ENGINE_VER+'&p=2');S.worker.onmessage=onMsg;S.worker.onerror=e=>log('일꾼 오류: '+(e.message||e));
     // globalFrac: 종이 표적(0.08)보다 크게. 게임 화면은 표적과 효과가 움직여서, 그대로 두면 '화면 전체 변화'로 보고 발을 버린다.
-    S.worker.postMessage({cmd:'start',readable:rd,roi:{x:0,y:0,w,h},target,opts:{globalFrac:.25},clip:{on:false}},[rd]);
+    S.worker.postMessage({cmd:'start',readable:rd,roi:{x:0,y:0,w,h},target,opts:{globalFrac:.25,mid},clip:{on:false}},[rd]);S.worker.postMessage({cmd:'players',n:net.players});
     S.running=true;$('runBtn').textContent='③ 인식 멈춤';$('runBtn').className='stop';$('hint').textContent='쏘아 보세요. 쏜 발 수와 인식한 발 수를 비교합니다.';
   }
   function stop(){
@@ -279,7 +281,7 @@
 
   /* ---------- 게임 연결 ---------- */
   const PATH='league_test/projgame/main';   // projgame.html과 같아야 한다. 실제 리그 기록(league)과 섞이지 않는 경로.
-  const net={base:null,off:0,busy:false};
+  const net={base:null,off:0,busy:false,players:1};
   const loadJs=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(Error('Firebase를 불러오지 못했어요'));document.head.append(e)});
   async function gameOn(){
     if(net.base||net.busy)return;net.busy=true;$('gameBtn').textContent='🎮 연결 중…';
@@ -290,6 +292,8 @@
       db.ref('.info/serverTimeOffset').on('value',s=>{net.off=Number(s.val())||0});
       // 끊겼다 다시 붙을 때마다 '태블릿 연결됨' 표시를 새로 올린다
       db.ref('.info/connected').on('value',s=>{const on=!!s.val();$('gameBtn').textContent=on?'🎮 게임 연결됨':'🎮 다시 연결 중…';if(on){const c=base.child('cam');c.onDisconnect().remove();c.set(true).catch(e=>log('게임 연결 오류: '+e.message))}});
+      // 게임 화면이 2인용을 하는 동안만 좌우를 따로 읽는다(둘이 동시에 쏴도 두 발 다 잡히게)
+      base.child('players').on('value',s=>{const n=s.val()===2?2:1;if(n!==net.players){net.players=n;if(S.worker)S.worker.postMessage({cmd:'players',n});log(n===2?'2인용: 화면 좌우를 따로 읽습니다':'1인용: 화면 전체를 읽습니다')}},e=>log('게임 연결 오류: '+e.message));
       net.base=base;log('게임 화면(projgame.html)으로 탄착을 보냅니다');
     }catch(e){$('gameBtn').textContent='🎮 게임 연결';log('게임 연결 실패: '+e.message)}
     net.busy=false;
