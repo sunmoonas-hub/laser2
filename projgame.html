@@ -120,7 +120,7 @@
     x.fillStyle=BG;x.fillRect(0,0,W,H);
     // 모서리 표시: 색·크기를 projlab.html?screen=1과 같게 둔다(태블릿이 이 초록색으로 모서리를 자동으로 찾는다)
     x.strokeStyle='#00b84a';x.lineWidth=Math.max(6,m*.016);o=x.lineWidth/2;corner(o,o,1,1,L);corner(W-o,o,-1,1,L);corner(W-o,H-o,-1,-1,L);corner(o,H-o,1,-1,L);
-    if(two&&(G.state==='count'||G.state==='play')){x.strokeStyle='#1c3a52';x.lineWidth=m*.006;x.beginPath();x.moveTo(W/2,H*.17);x.lineTo(W/2,H);x.stroke()}
+    if(two&&(G.state==='count'||G.state==='play')){x.fillStyle=SKY;o=m*.016;if(G.state==='count'){x.fillRect(W/2-o/2,H*.17,o,H*.13);x.fillRect(W/2-o/2,H*.7,o,H*.3)}else x.fillRect(W/2-o/2,H*.17,o,H*.83)}   // 어두운 남색 가는 선은 빔프로젝터에서 안 보였다 → 표적 테두리와 같은 밝은 하늘색으로 굵게. 셋을 셀 때는 숫자 자리를 비운다
     if(G.state==='count'){
       if(two){txt('1번',.25,.5,.12,SKY);txt('2번',.75,.5,.12,SKY);txt('자기 쪽 표적만 쏘세요',.5,.09,.05,ICE)}
       left=3-Math.floor((ms-G.at)/800);if(left<=0){set('play');G.next=ms;tone(900,900,300,'square',.2)}
