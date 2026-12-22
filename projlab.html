@@ -6,7 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LASER MATCH · 빔프로젝터 사격 시험</title>
 <style>
-  /* 빔프로젝터 사격 게임 1단계 시험 페이지(수업·리그 화면과 무관, Firebase에 연결하지 않음).
+  /* 빔프로젝터 사격용 카메라·시험 페이지(수업·리그 화면과 무관). 게임 연결을 켰을 때만 Firebase에 연결한다.
+     projlab.html?game=1   = 카메라 기기가 탄착을 게임 화면(projgame.html)으로 보낸다.
      projlab.html          = 카메라 기기(공기계·태블릿): 벽을 찍어 레이저 위치를 게임 화면 좌표로 바꾼다.
      projlab.html?screen=1 = 크롬북(빔프로젝터): 모서리 표시와 시험용 표적을 띄운다.
      인식은 기존 engine/ 파일을 고치지 않고 그대로 쓴다. */
@@ -50,6 +51,7 @@
     <button id="autoBtn" class="alt" disabled>② 모서리 자동 찾기</button>
     <button id="quadBtn" class="alt" disabled>직접 지정</button>
     <button id="runBtn" disabled>③ 인식 시작</button>
+    <button id="gameBtn" class="alt">🎮 게임 연결</button>
     <button id="clrBtn" class="alt">기록 지우기</button>
     <select id="resSel" aria-label="해상도"><option value="640x480">640×480 (기본)</option><option value="1280x720">1280×720 (빠른 기기용)</option></select>
     <select id="expSel" aria-label="노출"><option value="100">노출 33ms · ISO 100</option><option value="200">노출 33ms · ISO 200</option><option value="400">노출 33ms · ISO 400</option><option value="auto">노출 자동</option></select>
@@ -76,6 +78,7 @@
     <button class="alt" data-mode="fx">표적 + 명중 효과</button>
   </div>
 </div>
+<script src="config.js"></script>
 <script>
 /* ---------- 빔프로젝터 화면 ----------
    빔프로젝터 내장 브라우저는 구형일 수 있다. 최신 문법이 하나라도 있으면 스크립트 전체가 멈춰 화면이 안 바뀌므로,
@@ -264,7 +267,7 @@
     if(d.shot){
       const g=toGame(S.H,d.shot.x,d.shot.y);
       if(g.u<-.02||g.u>1.02||g.v<-.02||g.v>1.02){S.outside++;return}
-      S.shots.push({x:d.shot.x,y:d.shot.y,u:g.u,v:g.v});render();
+      sendShot(g);S.shots.push({x:d.shot.x,y:d.shot.y,u:g.u,v:g.v});render();
     }
     if(d.stat){
       const s=d.stat;
@@ -273,6 +276,26 @@
         `버린 빛: 작음 ${s.eng.rejectedSmall} · 오래 켜짐 ${s.eng.rejectedLong} · 화면 전체 변화 ${s.eng.globalSkips}`;
     }
   }
+
+  /* ---------- 게임 연결 ---------- */
+  const PATH='league_test/projgame/main';   // projgame.html과 같아야 한다. 실제 리그 기록(league)과 섞이지 않는 경로.
+  const net={base:null,off:0,busy:false};
+  const loadJs=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(Error('Firebase를 불러오지 못했어요'));document.head.append(e)});
+  async function gameOn(){
+    if(net.base||net.busy)return;net.busy=true;$('gameBtn').textContent='🎮 연결 중…';
+    try{
+      for(const m of ['app','auth','database'])if(!window.firebase||(m!=='app'&&!firebase[m]))await loadJs('https://www.gstatic.com/firebasejs/10.12.2/firebase-'+m+'-compat.js');
+      if(!firebase.apps.length)firebase.initializeApp(window.LASER_CONFIG.FIREBASE);
+      await firebase.auth().signInAnonymously();const db=firebase.database(),base=db.ref(PATH);
+      db.ref('.info/serverTimeOffset').on('value',s=>{net.off=Number(s.val())||0});
+      // 끊겼다 다시 붙을 때마다 '태블릿 연결됨' 표시를 새로 올린다
+      db.ref('.info/connected').on('value',s=>{const on=!!s.val();$('gameBtn').textContent=on?'🎮 게임 연결됨':'🎮 다시 연결 중…';if(on){const c=base.child('cam');c.onDisconnect().remove();c.set(true).catch(e=>log('게임 연결 오류: '+e.message))}});
+      net.base=base;log('게임 화면(projgame.html)으로 탄착을 보냅니다');
+    }catch(e){$('gameBtn').textContent='🎮 게임 연결';log('게임 연결 실패: '+e.message)}
+    net.busy=false;
+  }
+  function sendShot(g){if(net.base)net.base.child('shots').push({u:Math.round(g.u*1e4)/1e4,v:Math.round(g.v*1e4)/1e4,at:Date.now()+net.off}).catch(e=>log('탄착 보내기 실패: '+e.message))}
+  $('gameBtn').onclick=gameOn;if(/[?&]game=1/.test(location.search))gameOn();
 
   /* ---------- 표시 ---------- */
   function render(){
