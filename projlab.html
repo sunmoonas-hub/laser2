@@ -47,7 +47,8 @@
   <div class="row"><h1>🎯 빔프로젝터 사격 시험</h1><a href="?screen=1">이 기기를 빔프로젝터 화면으로 쓰기</a></div>
   <div class="row">
     <button id="camBtn">① 카메라 켜기</button>
-    <button id="quadBtn" class="alt" disabled>② 모서리 다시 지정</button>
+    <button id="autoBtn" class="alt" disabled>② 모서리 자동 찾기</button>
+    <button id="quadBtn" class="alt" disabled>직접 지정</button>
     <button id="runBtn" disabled>③ 인식 시작</button>
     <button id="clrBtn" class="alt">기록 지우기</button>
     <select id="resSel" aria-label="해상도"><option value="640x480">640×480 (기본)</option><option value="1280x720">1280×720 (빠른 기기용)</option></select>
@@ -94,11 +95,12 @@
   var bs=document.querySelectorAll('[data-mode]');for(i=0;i<bs.length;i++)bs[i].onclick=function(){mode=this.getAttribute('data-mode')};
   function corner(px,py,sx,sy,L){x.beginPath();x.moveTo(px+sx*L,py);x.lineTo(px,py);x.lineTo(px,py+sy*L);x.stroke()}
   function ring(a,b,r){x.beginPath();x.arc(a,b,r,0,7);x.stroke()}
-  // 빨강은 레이저와 헷갈리므로 쓰지 않는다. 배경은 어둡게, 표적은 파랑·초록 계열로.
+  // 빨강은 레이저와 헷갈리므로 쓰지 않는다. 배경은 어둡게, 표적은 파랑 계열로.
   function loop(){
-    var t=Date.now()%1e7,W=c.width,H=c.height,m=Math.min(W,H),L=m*.09,o,k,cx,cy,p;
+    var t=Date.now()%1e7,W=c.width,H=c.height,m=Math.min(W,H),L=m*.11,o,k,cx,cy,p;
     x.fillStyle='#02060c';x.fillRect(0,0,W,H);
-    x.strokeStyle='#3fc4b8';x.lineWidth=Math.max(4,m*.008);o=x.lineWidth/2;
+    x.strokeStyle='#00b84a';x.lineWidth=Math.max(6,m*.016);o=x.lineWidth/2;
+    // 모서리 표시는 화면에서 유일한 초록색이다. 카메라가 이 색으로 모서리를 자동으로 찾으므로 표적에는 초록을 쓰지 않는다.
     corner(o,o,1,1,L);corner(W-o,o,-1,1,L);corner(W-o,H-o,-1,-1,L);corner(o,H-o,1,-1,L);
     for(k=0;k<SPOTS.length;k++){
       cx=(SPOTS[k][0]+(mode==='still'?0:Math.sin(t/900+k)*.08))*W;cy=SPOTS[k][1]*H;
@@ -164,7 +166,7 @@
       await setExposure();
       if(v.videoWidth<v.videoHeight)log('⚠ 세로 화면입니다. 기기를 가로로 돌리고 카메라를 다시 켜 주세요.');
       if(typeof MediaStreamTrackProcessor!=='function')log('⚠ 이 브라우저에서는 인식할 수 없어요. 안드로이드 기기의 Chrome으로 열어 주세요.');
-      resetQuad();
+      $('autoBtn').disabled=false;await autoQuad();
     }catch(e){log('카메라 실패: '+e.message)}
     $('camBtn').disabled=false;
   };
@@ -173,11 +175,60 @@
 
   /* ---------- 모서리 지정 ---------- */
   function resetQuad(){stop();S.quad=[];S.H=null;S.shots=[];S.outside=0;$('quadBtn').disabled=false;$('runBtn').disabled=true;ask();render()}
-  function ask(){$('hint').textContent=S.quad.length<4?`벽에 뜬 화면의 ${NAMES[S.quad.length]} 모서리를 눌러 주세요. (${S.quad.length+1}/4)`:S.H?'모서리 점을 끌어서 미세 조정할 수 있어요. 맞으면 ③ 인식 시작을 누르세요.':'모서리 순서가 맞지 않아요. ② 모서리 다시 지정을 눌러 주세요.'}
+  function ask(){$('hint').textContent=S.quad.length<4?`벽에 뜬 화면의 ${NAMES[S.quad.length]} 모서리를 눌러 주세요. (${S.quad.length+1}/4)`:S.H?'모서리 점을 끌어서 미세 조정할 수 있어요. 맞으면 ③ 인식 시작을 누르세요.':'모서리 순서가 맞지 않아요. 직접 지정을 눌러 다시 해 주세요.'}
   $('quadBtn').onclick=resetQuad;
+  // 저장: 이 기기에만(localStorage) 영상 비율 좌표로 남긴다. 기기를 움직이지 않았으면 다음에 그대로 쓴다.
+  const KEY='projlabQuad';
+  function saveQuad(){const v=$('v');try{localStorage.setItem(KEY,JSON.stringify({ar:v.videoWidth/v.videoHeight,q:S.quad.map(p=>({x:p.x/v.videoWidth,y:p.y/v.videoHeight}))}))}catch(_){}}
+  function loadQuad(){const v=$('v');try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.q.length===4&&Math.abs(d.ar-v.videoWidth/v.videoHeight)<.01)return d.q.map(p=>({x:p.x*v.videoWidth,y:p.y*v.videoHeight}))}catch(_){}return null}
+
+  // 초록 모서리 표시 네 개를 찾는다. 초록 정도 = G - max(R,B): 파란 과녁·흰 효과·회색 벽은 0 이하가 된다.
+  function findCorners(px,w,h){
+    const n=w*h,g=new Int16Array(n),hist=new Uint32Array(256);
+    for(let i=0;i<n;i++){const v=Math.max(0,Math.round(px[i*4+1]-Math.max(px[i*4],px[i*4+2])));g[i]=v;hist[v]++}
+    // 기준값: 가장 초록인 0.05%의 40%(어두운 방·밝은 방 모두에 맞게), 최소 18
+    let top=255,acc=0;while(top>0&&(acc+=hist[top])<n*.0005)top--;
+    const thr=Math.max(18,top*.4),seen=new Uint8Array(n),st=new Int32Array(n),comps=[];
+    for(let i=0;i<n;i++){
+      if(seen[i]||g[i]<thr)continue;
+      let sp=0,cnt=0,x0=w,x1=0,y0=h,y1=0;const ext=[null,null,null,null],val=[1e9,1e9,1e9,1e9];st[sp++]=i;seen[i]=1;
+      while(sp){
+        const p=st[--sp],x=p%w,y=(p/w)|0;cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+        [x+y,y-x,-x-y,x-y].forEach((d,k)=>{if(d<val[k]){val[k]=d;ext[k]={x,y}}});   // 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 끝점
+        for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const a=x+ox,b=y+oy;if(a<0||b<0||a>=w||b>=h)continue;const q=b*w+a;if(!seen[q]&&g[q]>=thr){seen[q]=1;st[sp++]=q}}
+      }
+      const bw=x1-x0+1,bh=y1-y0+1;
+      // ㄱ자 모양만: 충분히 크고, 가로세로가 비슷하고, 상자 안이 많이 비어 있어야 한다(초록 물건은 꽉 차 있다)
+      if(cnt>=20&&bw>=8&&bh>=8&&Math.max(bw,bh)<Math.min(bw,bh)*3&&cnt<bw*bh*.72)comps.push({cnt,ext,cx:(x0+x1)/2,cy:(y0+y1)/2,size:Math.max(bw,bh)});
+    }
+    comps.sort((a,b)=>b.cnt-a.cnt);const c=comps.slice(0,10);let best=null;
+    // 네 개를 골라 크기가 비슷하고 가장 넓은 볼록 사각형이 되는 조합을 쓴다
+    for(const a of c)for(const b of c)for(const d of c)for(const e of c){
+      const q=[a,b,d,e];if(new Set(q).size<4)continue;
+      const z=q.map(k=>k.size);if(Math.max(...z)>Math.min(...z)*2.5)continue;
+      if(!(a.cx<b.cx&&e.cx<d.cx&&a.cy<e.cy&&b.cy<d.cy))continue;
+      const p=q.map((k,i)=>k.ext[i]);if(!convex(p))continue;
+      const area=Math.abs(p.reduce((t,k,i)=>{const m=p[(i+1)%4];return t+k.x*m.y-m.x*k.y},0))/2;
+      if(area>=n*.05&&(!best||area>best.area))best={area,p};
+    }
+    return best&&best.p.map((p,i)=>({x:p.x+(i===1||i===2?1:0),y:p.y+(i>=2?1:0)}));
+  }
+  S.findCorners=findCorners;
+  async function autoQuad(){
+    resetQuad();const v=$('v'),w=v.videoWidth,h=v.videoHeight,tr=S.track;$('hint').textContent='모서리를 찾는 중입니다. 기기를 움직이지 마세요.';
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true}),sum=new Float32Array(w*h*4),N=6;
+    for(let k=0;k<N;k++){x.drawImage(v,0,0,w,h);const d=x.getImageData(0,0,w,h).data;for(let i=0;i<d.length;i++)sum[i]+=d[i]/N;await new Promise(r=>setTimeout(r,70))}
+    if(S.track!==tr||S.quad.length)return;   // 찾는 동안 카메라를 다시 켰거나 손으로 누르기 시작했으면 그만둔다
+    const q=findCorners(sum,w,h),old=q?null:loadQuad();
+    if(!q&&!old){ask();$('hint').textContent='모서리를 자동으로 찾지 못했어요. 초록 모서리 표시 4개가 모두 보이는지 확인하거나 직접 눌러 주세요. '+$('hint').textContent;log('모서리 자동 찾기 실패');return}
+    S.quad=q||old;quadDone();
+    if(q){log('모서리를 자동으로 찾아 저장했어요');$('hint').textContent='✔ 모서리를 찾았어요. 청록색 선이 화면 테두리와 맞으면 ③ 인식 시작을 누르세요. 점을 끌어서 고칠 수도 있어요.'}
+    else{log('자동 찾기 실패 → 저장된 모서리를 불러옴');$('hint').textContent='자동으로 찾지 못해 지난번에 저장한 모서리를 불러왔어요. 선이 화면 테두리와 맞는지 꼭 확인하세요.'}
+  }
+  $('autoBtn').onclick=autoQuad;
   function geom(){const v=$('v'),b=$('ov').getBoundingClientRect(),s=Math.min(b.width/v.videoWidth,b.height/v.videoHeight);return{b,s,ox:(b.width-v.videoWidth*s)/2,oy:(b.height-v.videoHeight*s)/2}}
   const at=e=>{const g=geom(),v=$('v');return{x:Math.max(0,Math.min(v.videoWidth,(e.clientX-g.b.left-g.ox)/g.s)),y:Math.max(0,Math.min(v.videoHeight,(e.clientY-g.b.top-g.oy)/g.s)),r:28/g.s}};
-  function quadDone(){S.H=S.quad.length===4&&convex(S.quad)?solveH(S.quad):null;$('runBtn').disabled=!S.H||typeof MediaStreamTrackProcessor!=='function';ask();render()}
+  function quadDone(){S.H=S.quad.length===4&&convex(S.quad)?solveH(S.quad):null;$('runBtn').disabled=!S.H||typeof MediaStreamTrackProcessor!=='function';if(S.H)saveQuad();ask();render()}
   $('ov').addEventListener('pointerdown',e=>{
     if(!$('v').videoWidth||S.running||S.starting)return;const p=at(e);
     if(S.quad.length<4)S.quad.push({x:p.x,y:p.y});
