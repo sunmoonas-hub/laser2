@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LASER MATCH · 빔프로젝터 사격 시험</title>
+<style>
+  /* 빔프로젝터 사격 게임 1단계 시험 페이지(수업·리그 화면과 무관, Firebase에 연결하지 않음).
+     projlab.html          = 카메라 기기(공기계·태블릿): 벽을 찍어 레이저 위치를 게임 화면 좌표로 바꾼다.
+     projlab.html?screen=1 = 크롬북(빔프로젝터): 모서리 표시와 시험용 표적을 띄운다.
+     인식은 기존 engine/ 파일을 고치지 않고 그대로 쓴다. */
+  :root{--bg:#07111f;--panel:#101d30;--line:#29415e;--text:#f5f8ff;--muted:#b9c7d8;--cyan:#29e7d6;--lime:#b7ff3c;--red:#ff4d66;--gold:#ffc940}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Malgun Gothic",sans-serif;font-size:15px}
+  .wrap{max-width:1200px;margin:0 auto;padding:10px 12px}
+  h1{font-size:1.15rem;margin:0 8px 0 0}
+  a{color:var(--cyan)}
+  .muted{color:var(--muted)}
+  button,select{min-height:44px;border-radius:12px;font-weight:800;font-size:.95rem;padding:0 14px}
+  button{border:0;background:var(--cyan);color:#07111f}
+  button.alt,select{background:#142941;color:var(--text);border:1px solid #34506f}
+  button.stop{background:var(--red);color:#fff}
+  button:disabled{opacity:.4}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
+  @media (max-width:700px){.main{grid-template-columns:1fr}}
+  .stagebox{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
+  .stagebox video,.stagebox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  #ov{touch-action:none}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .big{font-size:3rem;font-weight:900;line-height:1;color:var(--lime)}
+  #map{width:100%;aspect-ratio:16/9;background:#02060c;border-radius:8px;display:block}
+  .stat{font-size:.85rem;line-height:1.6}
+  .bad{color:var(--red);font-weight:900}.good{color:var(--lime);font-weight:900}
+  #log{white-space:pre-wrap;font-size:.78rem;color:var(--muted);max-height:110px;overflow:auto}
+  #screen{position:fixed;inset:0;background:#02060c}
+  #screen canvas{width:100%;height:100%;display:block}
+  #bar{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);display:flex;gap:8px}
+</style>
+</head>
+<body>
+<div class="wrap" id="cam">
+  <div class="row"><h1>🎯 빔프로젝터 사격 시험</h1><a href="?screen=1">이 기기를 빔프로젝터 화면으로 쓰기</a></div>
+  <div class="row">
+    <button id="camBtn">① 카메라 켜기</button>
+    <button id="quadBtn" class="alt" disabled>② 모서리 다시 지정</button>
+    <button id="runBtn" disabled>③ 인식 시작</button>
+    <button id="clrBtn" class="alt">기록 지우기</button>
+    <select id="resSel" aria-label="해상도"><option value="640x480">640×480 (기본)</option><option value="1280x720">1280×720 (빠른 기기용)</option></select>
+    <select id="expSel" aria-label="노출"><option value="100">노출 33ms · ISO 100</option><option value="200">노출 33ms · ISO 200</option><option value="400">노출 33ms · ISO 400</option><option value="auto">노출 자동</option></select>
+  </div>
+  <div class="main">
+    <div>
+      <div class="stagebox"><video id="v" playsinline muted></video><canvas id="ov"></canvas></div>
+      <p class="muted" id="hint">기기를 가로로 고정하고 카메라를 켜 주세요. 벽에 뜬 화면 전체가 보여야 합니다.</p>
+    </div>
+    <div>
+      <div class="panel"><div class="muted">인식한 발</div><div class="big" id="cnt">0</div><div class="muted" id="last">&nbsp;</div></div>
+      <div class="panel"><canvas id="map" width="640" height="360"></canvas><div class="muted" id="acc">게임 화면에서 본 탄착 위치</div></div>
+      <div class="panel stat" id="stat">인식 전</div>
+    </div>
+  </div>
+  <div class="panel" id="log"></div>
+</div>
+<div id="screen" hidden>
+  <canvas id="sc"></canvas>
+  <div id="bar">
+    <button id="fsBtn">전체화면</button>
+    <button class="alt" data-mode="still">고정 표적</button>
+    <button class="alt" data-mode="move">움직이는 표적</button>
+    <button class="alt" data-mode="fx">표적 + 명중 효과</button>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  // 시험용 표적 다섯 개의 자리(게임 화면 비율 좌표). 두 화면이 같은 값을 써서 조준 오차를 잰다.
+  const SPOTS=[[.5,.5],[.15,.2],[.85,.2],[.15,.8],[.85,.8]];
+
+  /* ---------- 빔프로젝터 화면 ---------- */
+  if(new URLSearchParams(location.search).get('screen')){
+    $('cam').hidden=true;$('screen').hidden=false;
+    const c=$('sc'),x=c.getContext('2d');let mode='still',hideAt=0;
+    const size=()=>{c.width=innerWidth;c.height=innerHeight};size();addEventListener('resize',size);
+    const wake=()=>{$('bar').hidden=false;document.body.style.cursor='';hideAt=performance.now()+4000};
+    addEventListener('pointermove',wake);addEventListener('pointerdown',wake);wake();
+    $('fsBtn').onclick=()=>document.documentElement.requestFullscreen().catch(()=>{});
+    document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode});
+    // 빨강은 레이저와 헷갈리므로 쓰지 않는다. 배경은 어둡게, 표적은 파랑·초록 계열로.
+    const loop=t=>{
+      const W=c.width,H=c.height,m=Math.min(W,H),L=m*.09;
+      x.fillStyle='#02060c';x.fillRect(0,0,W,H);
+      x.strokeStyle='#3fc4b8';x.lineWidth=Math.max(4,m*.008);const o=x.lineWidth/2;
+      for(const [px,py,sx,sy] of [[o,o,1,1],[W-o,o,-1,1],[W-o,H-o,-1,-1],[o,H-o,1,-1]]){x.beginPath();x.moveTo(px+sx*L,py);x.lineTo(px,py);x.lineTo(px,py+sy*L);x.stroke()}
+      SPOTS.forEach(([u,v],i)=>{
+        const dx=mode==='still'?0:Math.sin(t/900+i)*.08,cx=(u+dx)*W,cy=v*H;
+        x.strokeStyle='#2f7fb0';x.lineWidth=m*.006;
+        for(const r of [.07,.045,.02]){x.beginPath();x.arc(cx,cy,m*r,0,7);x.stroke()}
+        if(mode==='fx'){const p=((t+i*350)%1750)/500;if(p<1){x.strokeStyle=`rgba(150,215,235,${1-p})`;x.lineWidth=m*.012;x.beginPath();x.arc(cx,cy,m*(.03+.09*p),0,7);x.stroke()}}
+      });
+      if(t>hideAt&&!$('bar').hidden){$('bar').hidden=true;document.body.style.cursor='none'}
+      requestAnimationFrame(loop);
+    };requestAnimationFrame(loop);
+    return;
+  }
+
+  /* ---------- 카메라 기기 ---------- */
+  const ENGINE_VER='20261127d';   // index.html·enginelab.html과 같은 엔진 판번호
+  const S={stream:null,track:null,cap:null,worker:null,quad:[],drag:-1,H:null,shots:[],outside:0,exp:'',running:false,starting:false};
+  const log=s=>{$('log').textContent+=new Date().toLocaleTimeString('ko-KR',{hour12:false})+' '+s+'\n';$('log').scrollTop=1e9};
+  const NAMES=['왼쪽 위','오른쪽 위','오른쪽 아래','왼쪽 아래'];
+
+  // 카메라에 비친 네 모서리 → 게임 화면(0~1, 0~1). 카메라를 비스듬히 놓아도 맞는다.
+  function solveH(q){
+    const to=[[0,0],[1,0],[1,1],[0,1]],A=[];
+    q.forEach((p,i)=>{const [u,v]=to[i];A.push([p.x,p.y,1,0,0,0,-u*p.x,-u*p.y,u],[0,0,0,p.x,p.y,1,-v*p.x,-v*p.y,v])});
+    for(let i=0;i<8;i++){
+      let k=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[k][i]))k=r;
+      if(Math.abs(A[k][i])<1e-9)return null;[A[i],A[k]]=[A[k],A[i]];
+      for(let r=0;r<8;r++)if(r!==i){const f=A[r][i]/A[i][i];for(let j=i;j<9;j++)A[r][j]-=f*A[i][j]}
+    }
+    return A.map((r,i)=>r[8]/r[i]);
+  }
+  const toGame=(h,x,y)=>{const d=h[6]*x+h[7]*y+1;return{u:(h[0]*x+h[1]*y+h[2])/d,v:(h[3]*x+h[4]*y+h[5])/d}};
+  // 네 점이 순서대로 볼록한 사각형인지(누르는 순서가 꼬이면 좌표가 엉뚱해진다)
+  const convex=q=>q.every((a,i)=>{const b=q[(i+1)%4],c=q[(i+2)%4];return (b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x)>0});
+
+  async function setExposure(){
+    if(!S.track)return;const mode=$('expSel').value;
+    // 레이저는 약 5ms만 켜진다. 노출을 장면 간격(33ms)과 같게 해야 장면 사이 빈틈이 없다(docs/태블릿_구조분석.md).
+    const cons=mode==='auto'?{exposureMode:'continuous'}:{exposureMode:'manual',exposureTime:330,iso:Number(mode)};
+    try{await S.track.applyConstraints({advanced:[cons]})}catch(e){log('노출 설정 실패: '+e.message)}
+    await new Promise(r=>setTimeout(r,600));
+    const s=S.track.getSettings(),ok=s.exposureTime!=null&&Math.abs(s.exposureTime-330)<=15;
+    S.exp=s.exposureTime!=null?`노출 <span class="${ok?'good':'bad'}">${(s.exposureTime/10).toFixed(1)}ms</span> · ISO ${s.iso??'-'}`:'<span class="bad">노출 값을 알 수 없음</span>';
+    log(`카메라 ${s.width}x${s.height} · 노출 ${s.exposureTime!=null?s.exposureTime/10+'ms':'알 수 없음'} · ISO ${s.iso??'-'}`);
+    if(mode!=='auto'&&!ok)log('⚠ 이 기기는 노출 33ms 고정이 되지 않았어요. 발을 놓칠 수 있습니다.');
+  }
+  $('camBtn').onclick=async()=>{
+    $('camBtn').disabled=true;
+    try{
+      stop();if(S.stream)S.stream.getTracks().forEach(t=>t.stop());
+      const [w,h]=$('resSel').value.split('x').map(Number);
+      S.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:w},height:{ideal:h},frameRate:{ideal:30}}});
+      S.track=S.stream.getVideoTracks()[0];const v=$('v');v.srcObject=S.stream;await v.play();
+      document.querySelector('.stagebox').style.aspectRatio=v.videoWidth+'/'+v.videoHeight;
+      await setExposure();
+      if(v.videoWidth<v.videoHeight)log('⚠ 세로 화면입니다. 기기를 가로로 돌리고 카메라를 다시 켜 주세요.');
+      if(typeof MediaStreamTrackProcessor!=='function')log('⚠ 이 브라우저에서는 인식할 수 없어요. 안드로이드 기기의 Chrome으로 열어 주세요.');
+      resetQuad();
+    }catch(e){log('카메라 실패: '+e.message)}
+    $('camBtn').disabled=false;
+  };
+  $('resSel').onchange=()=>{if(S.stream)$('camBtn').click()};
+  $('expSel').onchange=setExposure;
+
+  /* ---------- 모서리 지정 ---------- */
+  function resetQuad(){stop();S.quad=[];S.H=null;S.shots=[];S.outside=0;$('quadBtn').disabled=false;$('runBtn').disabled=true;ask();render()}
+  function ask(){$('hint').textContent=S.quad.length<4?`벽에 뜬 화면의 ${NAMES[S.quad.length]} 모서리를 눌러 주세요. (${S.quad.length+1}/4)`:S.H?'모서리 점을 끌어서 미세 조정할 수 있어요. 맞으면 ③ 인식 시작을 누르세요.':'모서리 순서가 맞지 않아요. ② 모서리 다시 지정을 눌러 주세요.'}
+  $('quadBtn').onclick=resetQuad;
+  function geom(){const v=$('v'),b=$('ov').getBoundingClientRect(),s=Math.min(b.width/v.videoWidth,b.height/v.videoHeight);return{b,s,ox:(b.width-v.videoWidth*s)/2,oy:(b.height-v.videoHeight*s)/2}}
+  const at=e=>{const g=geom(),v=$('v');return{x:Math.max(0,Math.min(v.videoWidth,(e.clientX-g.b.left-g.ox)/g.s)),y:Math.max(0,Math.min(v.videoHeight,(e.clientY-g.b.top-g.oy)/g.s)),r:28/g.s}};
+  function quadDone(){S.H=S.quad.length===4&&convex(S.quad)?solveH(S.quad):null;$('runBtn').disabled=!S.H||typeof MediaStreamTrackProcessor!=='function';ask();render()}
+  $('ov').addEventListener('pointerdown',e=>{
+    if(!$('v').videoWidth||S.running||S.starting)return;const p=at(e);
+    if(S.quad.length<4)S.quad.push({x:p.x,y:p.y});
+    else S.drag=S.quad.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<p.r);
+    if(S.drag>=0)$('ov').setPointerCapture(e.pointerId);
+    quadDone();
+  });
+  $('ov').addEventListener('pointermove',e=>{if(S.drag<0)return;const p=at(e);S.quad[S.drag]={x:p.x,y:p.y};quadDone()});
+  for(const n of ['pointerup','pointercancel'])$('ov').addEventListener(n,()=>{S.drag=-1});
+
+  /* ---------- 인식 ---------- */
+  function start(){
+    if(!S.H||S.running)return;
+    const v=$('v'),w=v.videoWidth&~1,h=v.videoHeight&~1,xs=S.quad.map(p=>p.x),ys=S.quad.map(p=>p.y);
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    // 엔진은 타원 표적을 받는다. 네 모서리가 모두 감지 범위(반지름의 1.8배)에 들어오는 타원을 넘긴다.
+    const target={cx:(x0+x1)/2,cy:(y0+y1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2,angle:0};
+    S.cap=S.track.clone();const rd=new MediaStreamTrackProcessor({track:S.cap}).readable;
+    S.worker=new Worker('engine/proj-worker.js?v='+ENGINE_VER);S.worker.onmessage=onMsg;S.worker.onerror=e=>log('일꾼 오류: '+(e.message||e));
+    // globalFrac: 종이 표적(0.08)보다 크게. 게임 화면은 표적과 효과가 움직여서, 그대로 두면 '화면 전체 변화'로 보고 발을 버린다.
+    S.worker.postMessage({cmd:'start',readable:rd,roi:{x:0,y:0,w,h},target,opts:{globalFrac:.25},clip:{on:false}},[rd]);
+    S.running=true;$('runBtn').textContent='③ 인식 멈춤';$('runBtn').className='stop';$('hint').textContent='쏘아 보세요. 쏜 발 수와 인식한 발 수를 비교합니다.';
+  }
+  function stop(){
+    if(S.worker){const w=S.worker;w.onmessage=null;w.postMessage({cmd:'stop'});setTimeout(()=>w.terminate(),1000)}
+    if(S.cap)S.cap.stop();S.worker=S.cap=null;S.running=false;$('runBtn').textContent='③ 인식 시작';$('runBtn').className='';
+  }
+  $('runBtn').onclick=()=>{if(S.running){stop();ask()}else start()};
+  $('clrBtn').onclick=()=>{S.shots=[];S.outside=0;render()};
+  function onMsg(e){
+    const d=e.data;
+    if(d.err){log('일꾼: '+d.err);stop();return}
+    if(d.shot){
+      const g=toGame(S.H,d.shot.x,d.shot.y);
+      if(g.u<-.02||g.u>1.02||g.v<-.02||g.v>1.02){S.outside++;return}
+      S.shots.push({x:d.shot.x,y:d.shot.y,u:g.u,v:g.v});render();
+    }
+    if(d.stat){
+      const s=d.stat;
+      $('stat').innerHTML=`${S.exp}<br>속도 <span class="${s.fps>=28?'good':'bad'}">${s.fps}장/초</span> · 빠진 장면 <span class="${s.lost?'bad':'good'}">${s.lost}</span> / ${s.n}<br>`+
+        `처리 ${(s.copyAvg+s.engAvg).toFixed(1)}ms (최대 ${(s.copyMax+s.engMax).toFixed(1)}ms, 33ms 안쪽이어야 함)<br>화면 밝기 ${s.lum} · 화면 밖의 빛 ${S.outside}<br>`+
+        `버린 빛: 작음 ${s.eng.rejectedSmall} · 오래 켜짐 ${s.eng.rejectedLong} · 화면 전체 변화 ${s.eng.globalSkips}`;
+    }
+  }
+
+  /* ---------- 표시 ---------- */
+  function render(){
+    const c=$('ov'),b=c.getBoundingClientRect();c.width=b.width;c.height=b.height;const x=c.getContext('2d');
+    if($('v').videoWidth){
+      const g=geom(),X=p=>g.ox+p.x*g.s,Y=p=>g.oy+p.y*g.s;
+      x.strokeStyle='#29e7d6';x.lineWidth=2;x.beginPath();S.quad.forEach((p,i)=>i?x.lineTo(X(p),Y(p)):x.moveTo(X(p),Y(p)));if(S.quad.length===4)x.closePath();x.stroke();
+      S.quad.forEach(p=>{x.beginPath();x.arc(X(p),Y(p),9,0,7);x.stroke()});
+      S.shots.forEach((p,i)=>{x.fillStyle=i===S.shots.length-1?'#b7ff3c':'rgba(183,255,60,.5)';x.beginPath();x.arc(X(p),Y(p),5,0,7);x.fill()});
+    }
+    const m=$('map'),y=m.getContext('2d'),W=m.width,H=m.height;y.clearRect(0,0,W,H);
+    y.strokeStyle='#2f7fb0';y.lineWidth=2;SPOTS.forEach(([u,v])=>{y.beginPath();y.arc(u*W,v*H,H*.07,0,7);y.stroke()});
+    S.shots.forEach((p,i)=>{y.fillStyle=i===S.shots.length-1?'#b7ff3c':'rgba(183,255,60,.5)';y.beginPath();y.arc(p.u*W,p.v*H,6,0,7);y.fill()});
+    $('cnt').textContent=S.shots.length;const l=S.shots[S.shots.length-1];
+    $('last').textContent=l?`마지막: 가로 ${(l.u*100).toFixed(1)}% · 세로 ${(l.v*100).toFixed(1)}%`:' ';
+  }
+  addEventListener('resize',render);
+  window.__proj=S;   // 진단용(개발자 도구에서 상태 확인)
+})();
+</script>
+</body>
+</html>
